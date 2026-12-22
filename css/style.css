@@ -1,14 +1,14 @@
 :root {
-  --yesil: #a3147a;
-  --yesil-acik: #fbe6f4;
-  --zemin: #f7f4fb;
+  --yesil: #c8102e;
+  --yesil-acik: #fdeaea;
+  --zemin: #f6f4f4;
   --kart: #ffffff;
   --yazi: #1d1d1b;
   --soluk: #6b6a65;
-  --cizgi: #e7e0ee;
+  --cizgi: #e8e1e1;
   --uyari: #9a5b00;
   --uyari-zemin: #fff3df;
-  --kirmizi: #a33a2b;
+  --kirmizi: #7a2a22;
   --kirmizi-zemin: #fbe9e6;
   --yaricap: 14px;
 }
@@ -32,9 +32,9 @@ a { color: inherit; }
   padding: 10px 16px;
   padding-top: max(10px, env(safe-area-inset-top));
   gap: 10px;
-  background: #14002e; color: #fff;
+  background: #000; color: #fff;
   border-bottom: 4px solid transparent;
-  border-image: linear-gradient(90deg, #ff2bd6, #ff7a1a, #ffe600, #7cff4f, #00e5ff, #8b5cff) 1;
+  border-image: linear-gradient(90deg, #5a0000, #ff1a1a, #5a0000) 1;
 }
 .logo { font-weight: 800; font-size: 18px; letter-spacing: .3px; }
 .logo-simge { height: 46px; width: 46px; border-radius: 8px; display: block; }
@@ -359,7 +359,7 @@ body[data-sekme="harita"] main { max-width: none; padding: 0; }
 .liste-ac summary { color: var(--yesil); cursor: pointer; padding: 4px 0; }
 .liste-ac ul { margin: 6px 0 0; padding-left: 18px; color: var(--soluk); }
 .ayar-alt { position: sticky; bottom: calc(var(--alt-h, 64px) + 8px); margin-top: 14px; z-index: 5; }
-.ayar-alt > .buton { box-shadow: 0 4px 14px rgba(163,20,122,.35); }
+.ayar-alt > .buton { box-shadow: 0 4px 14px rgba(200,16,46,.35); }
 .onizleme { background: var(--kart); border: 2px solid var(--yesil); border-radius: 18px; padding: 12px 16px; box-shadow: 0 6px 20px rgba(0,0,0,.15); }
 .onizleme ul { margin: 4px 0 8px; padding-left: 18px; }
 .uyari-kutu { background: var(--uyari-zemin); color: var(--uyari); border-radius: 10px; padding: 10px 12px; font-size: 13px; }
@@ -386,7 +386,7 @@ body[data-sekme="harita"] main { max-width: none; padding: 0; }
 .kimden-secimi button.secili { background: var(--yesil); border-color: var(--yesil); color: #fff; }
 .kimden-secimi button.secili span, .kimden-secimi button.secili small { color: #fff; }
 .oneri-kutu { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; align-items: center; gap: 2px 8px; margin: 18px 0 8px; padding: 14px 16px; border-radius: 16px; background: #fff; border: 1px solid #e3dfd5; color: inherit; text-decoration: none; }
-.oneri-kutu.sahibi { background: var(--yesil-acik); border-color: #eab3da; }
+.oneri-kutu.sahibi { background: var(--yesil-acik); border-color: #f1b3b3; }
 .oneri-bas b { font-size: 17px; } .oneri-bas small { margin-left: 6px; color: #666; font-size: 12px; }
 .oneri-sayi { grid-column: 1; font-size: 13px; color: #555; } .oneri-sayi b { color: var(--yesil); font-size: 15px; }
 .oneri-kutu .ok { grid-column: 2; grid-row: 1 / 3; font-size: 22px; color: #888; }
@@ -403,13 +403,13 @@ body[data-sekme="harita"] main { max-width: none; padding: 0; }
 .begeniler button.secili { background: #a3243f; border-color: #a3243f; color: #fff; font-weight: 600; }
 .kisa-mesaj {
   position: fixed; left: 50%; bottom: calc(80px + env(safe-area-inset-bottom)); transform: translateX(-50%);
-  z-index: 2000; background: #14002e; color: #fff; padding: 10px 16px; border-radius: 999px;
+  z-index: 2000; background: #000; color: #fff; padding: 10px 16px; border-radius: 999px;
   font-size: 14px; font-weight: 600; box-shadow: 0 4px 14px rgba(0,0,0,.3);
 }
 
 /* Bildirimler: gün gün gelen ilanlar (K-034) */
 .gelen-gun { margin-bottom: 22px; }
-.gun-basligi { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 6px 0 10px; padding-bottom: 6px; font-size: 18px; border-bottom: 3px solid transparent; border-image: linear-gradient(90deg,#ff2bd6,#ff7a1a,#ffe600) 1; }
+.gun-basligi { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 6px 0 10px; padding-bottom: 6px; font-size: 18px; border-bottom: 3px solid transparent; border-image: linear-gradient(90deg,#c8102e,#ff4d4d,transparent) 1; }
 .gun-basligi small { font-size: 13px; font-weight: 500; color: var(--soluk); }
 .takilanlar, .gecmis { margin-top: 10px; }
 .takilanlar > summary, .gecmis > summary { cursor: pointer; color: var(--yesil); font-weight: 600; font-size: 14px; padding: 8px 0; }
