@@ -37,7 +37,7 @@ a { color: inherit; }
   border-image: linear-gradient(90deg, #ff2bd6, #ff7a1a, #ffe600, #7cff4f, #00e5ff, #8b5cff) 1;
 }
 .logo { font-weight: 800; font-size: 18px; letter-spacing: .3px; }
-.logo-simge { width: 30px; height: 30px; border-radius: 8px; display: block; }
+.logo-simge { height: 46px; width: auto; display: block; }
 
 /* Alt çubuk */
 .alt-cubuk {
