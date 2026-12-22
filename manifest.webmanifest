@@ -1,0 +1,14 @@
+{
+  "name": "Haus-Raving",
+  "short_name": "Haus-Raving",
+  "lang": "tr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#14002e",
+  "theme_color": "#14002e",
+  "icons": [
+    { "src": "simgeler/simge-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "simgeler/simge-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
