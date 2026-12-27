@@ -659,15 +659,8 @@ async function anaEkran() {
   const oneriler = (kod) => tumu.filter((i) => i.uygun_mu && i.durum === 'yeni' && kimdenBul(i) === kod);
   const enIyi = (kod) => oneriler(kod).filter((i) => !i.bakilma).sort((a, b) => (b.puan ?? -1) - (a.puan ?? -1)).slice(0, 3);
   const bakilmamis = (kod) => oneriler(kod).filter((i) => !i.bakilma).length;
-  const saat = new Date().getHours();
-  const selam = saat < 12 ? 'Günaydın' : saat < 18 ? 'İyi günler' : 'İyi akşamlar';
 
   ekran.innerHTML = `
-    <section class="ana-bas">
-      <h1>${selam}</h1>
-      <p>${esc(sonKontrol ? `Son kontrol ${gorece(sonKontrol)}` : sonEklenme ? `Son ilan ${gorece(sonEklenme)} eklendi` : 'Henüz ilan yok')}</p>
-    </section>
-
     ${yeniSayisi ? `
       <a class="yeni-kart" href="#/ilanlar/yeniGelen">
         <b>${yeniSayisi}</b>
@@ -690,7 +683,8 @@ async function anaEkran() {
       </a>
       <div class="mini-liste">${enIyi(kod).map(miniKart).join('') || '<p class="bos">Bakılmamış uygun ilan yok.</p>'}</div>`).join('')}
 
-    <a class="ana-alt" href="#/ilanlar/takilan">${sayi('takilan')} ilan kurallara takıldı ›</a>`;
+    <a class="ana-alt" href="#/ilanlar/takilan">${sayi('takilan')} ilan kurallara takıldı ›</a>
+    <p class="dipnot">${esc(sonKontrol ? `Son kontrol ${gorece(sonKontrol)}` : sonEklenme ? `Son ilan ${gorece(sonEklenme)} eklendi` : 'Henüz ilan yok')}</p>`;
 }
 
 function gorece(iso) {
@@ -1693,8 +1687,6 @@ function bolumuGoster(bolum) {
   document.querySelectorAll('[data-bolum-sec]').forEach((a) => a.classList.toggle('secili', a.dataset.bolumSec === bolum));
 }
 
-const BASLIKLAR = { satilik: 'Satılık', is: 'İş', ana: 'Haus-Raving', ilanlar: 'İlanlar', harita: 'Harita', bildirimler: 'Bildirimler', ayarlar: 'Ayarlar', ilan: 'İlan' };
-
 async function yonlendir(mesaj = '') {
   const hash = location.hash || '#/';
   const parca = hash.slice(2).split('/');
@@ -1708,7 +1700,6 @@ async function yonlendir(mesaj = '') {
   const satilikHaritasi = sekme === 'satilik' && parca[1] === 'harita';
   document.body.dataset.sekme = satilikHaritasi ? 'harita' : sekme;
   bolumuGoster(['satilik', 'is'].includes(sekme) ? sekme : 'kiralik');
-  document.getElementById('sayfa-basligi').textContent = BASLIKLAR[sekme];
   document.body.classList.toggle('girissiz', !girisliMi());
   if (!girisliMi()) return girisEkrani(mesaj);
 

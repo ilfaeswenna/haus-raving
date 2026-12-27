@@ -470,3 +470,6 @@ body[data-bolum="satilik"] .harita-sayfa { bottom: 0; }
 .ilan-ekle form { display: grid; gap: 10px; }
 .is-firma { font-size: 18px; font-weight: 700; color: var(--yesil); margin: 0 0 2px; }
 .is-firma + .is-baslik { font-size: 16px; font-weight: 600; }
+.kutular.dortlu { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.kutular.dortlu .kutu { min-width: 0; padding-left: 8px; padding-right: 4px; }
+.kutular.dortlu .kutu span { font-size: 11px; overflow-wrap: anywhere; }
