@@ -445,3 +445,11 @@ body.girissiz .bolum-cubugu, body[data-bolum="satilik"] .alt-cubuk, body[data-bo
 .ilan-ekle summary { font-weight: 700; cursor: pointer; }
 .ilan-ekle input, .ilan-ekle textarea { width: 100%; margin: 0 0 8px; padding: 10px; border: 1px solid var(--cizgi); border-radius: 10px; font: inherit; }
 [hidden] { display: none !important; }
+
+/* Satılık harita ve kredi (K-041) */
+.satilik-ust { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 10px; }
+.satilik-ust .buton { margin: 0; text-align: center; }
+body[data-bolum="satilik"] .harita-sayfa { bottom: 0; }
+.ipucu.listeye { text-decoration: none; font-weight: 700; color: var(--yazi); }
+.satilik-suzgec input:not([type="checkbox"]) { display: block; width: 100%; margin-top: 3px; padding: 9px 8px; border: 1px solid var(--cizgi); border-radius: 10px; background: #fff; font: inherit; font-size: 16px; color: var(--yazi); }
+.kredi .kimden-secimi { grid-template-columns: repeat(3, 1fr); }

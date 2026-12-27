@@ -10,6 +10,8 @@ import { ulasimHesapla, ulasimKisa, ulasimDetay } from './ulasim.js';
 import { aciklamaCoz } from './aciklama.js';
 import { mahalleAnahtari, yenidenPuanla, kimdenBul, esyaliBul } from './puanla.js';
 import { SATILIK, ILLER, satilikPuanla, satilikMetinCoz, linkCoz } from './satilik.js';
+import { KREDI_TURLERI, ORAN_TARIHI, krediHesapla, hangiKrediLinki, tutarOku, oranOku } from './kredi.js';
+import { yerImi } from './yerimi.js';
 import { KRITERLER, kriterleriBirlestir, ayarlanabilirKisim, DONUSUM_MAHALLELERI } from './kriterler.js';
 
 const DURUMLAR = [
@@ -147,8 +149,7 @@ function ilanNoktasi(ilan) {
 function ilanKonumu(ilan) {
   const nokta = ilanNoktasi(ilan);
   if (nokta) return { konum: nokta.konum, tam: nokta.tur === 'tam', site: nokta.ad };
-  const kod = `${String(ilan.ilce ?? '').toLocaleLowerCase('tr').trim()}|${mahalleAnahtari(ilan.mahalle)}`;
-  const konum = MAHALLE_KONUMLARI[kod] ?? JSON.parse(localStorage.getItem(`kiralik-ev-konum:${kod}`) ?? 'null');
+  const konum = kayitliMahalleKonumu(konumKodu(ilan));
   return konum ? { konum, tam: false } : null;
 }
 // Google Maps'te ilanın yeri (iğne). Tarifi kullanıcı oradan kendisi alır (K-035).
@@ -382,7 +383,7 @@ async function detayEkrani(id) {
       </ul>
       <p class="ozellik">${{ iyi: 'Aynı mahalledeki benzer ilanlardan; oldukça güvenilir.', orta: 'Yakın ilanlardan; fikir verir.', kaba: 'Bölge ortalamasından kaba tahmin. Karar vermeden önce yakındaki kiralıklara bakın.' }[ilan.kira_tahmini.guven]} İlan fiyatlarına dayanır; aidat, vergi, boş ay ve kredi faizi düşülmedi.</p>`
       : '<p class="ozellik">Hesaplamak için ilçe ve büyüklük (ya da oda sayısı) gerekiyor; bu bölge için kira verimiz de olmayabilir. İlan sayfasını aşağıya yapıştırırsanız yeniden denerim.</p>'}
-    </section>` : ''}
+    </section>${krediPaneli()}` : ''}
 
     <section class="panel">
       <h3>Ne kadar beğendik?</h3>
@@ -424,11 +425,11 @@ async function detayEkrani(id) {
 
     <section class="panel">
       <h3>Konum</h3>
-      <p class="ozellik" ${satilik ? 'hidden' : ''}>${KONUM_VAR(ilan) ? 'Haritada gerçek yeri işaretli.' : siteBul(ilan) ? `Başlıktaki site adından haritada <b>${esc(siteBul(ilan).ad)}</b> sitesinin yerinde gösteriliyor.` : 'Gerçek yeri bilinmiyor; haritada mahallenin içinde yaklaşık gösteriliyor.'}</p>
+      <p class="ozellik">${KONUM_VAR(ilan) ? 'Haritada gerçek yeri işaretli.' : siteBul(ilan) ? `Başlıktaki site adından haritada <b>${esc(siteBul(ilan).ad)}</b> sitesinin yerinde gösteriliyor.` : 'Gerçek yeri bilinmiyor; haritada mahallenin içinde yaklaşık gösteriliyor.'}</p>
       <a class="buton" href="${esc(haritadaGoster(ilan))}" target="_blank" rel="noopener noreferrer">📍 Google Maps'te konumu gör</a>
-      <button type="button" class="buton ikincil" data-konum-ac ${satilik ? 'hidden' : ''}>${KONUM_VAR(ilan) ? 'Konumu değiştir' : 'Haritada yerini işaretle'}</button>
+      <button type="button" class="buton ikincil" data-konum-ac>${KONUM_VAR(ilan) ? 'Konumu değiştir' : 'Haritada yerini işaretle'}</button>
       <div class="konum-alani" data-konum-alani hidden>
-        <p class="ozellik">En kolayı: Sahibinden'de ilanı açın, 📍 konum düğmesine dokunun (kurulumu Ayarlar'da). Ya da bu haritada yerine dokunun, Google Maps linkini veya koordinatı yapıştırın.</p>
+        <p class="ozellik">En kolayı: İlanı sitede açın, 📍 konum düğmesine dokunun (kurulumu Ayarlar'da). Ya da bu haritada yerine dokunun, Google Maps linkini veya koordinatı yapıştırın.</p>
         <div id="mini-harita"></div>
         <input data-konum-link type="text" inputmode="url" placeholder="Google Maps linki ya da 41.0135, 28.8251" aria-label="Google Maps linki ya da koordinat">
         <p class="ozellik" data-konum-mesaj></p>
@@ -515,6 +516,7 @@ async function detayEkrani(id) {
       e.currentTarget.disabled = false;
     }
   });
+  if (satilik) krediKur(ekran.querySelector('[data-kredi]'), { fiyat: ilan.fiyat_tl, kira: ilan.kira_tahmini?.aylik });
   ekran.querySelector('[data-konum-ac]').addEventListener('click', (e) => {
     e.currentTarget.hidden = true;
     konumIsaretle(ilan);
@@ -568,7 +570,9 @@ function koordinatCoz(metin) {
   }
   return null;
 }
-const istanbuldaMi = ([en, boy]) => en > 40.8 && en < 41.6 && boy > 27.9 && boy < 29.95;
+const istanbuldaMi = ([en, boy]) => en > 40.7 && en < 41.6 && boy > 27.9 && boy < 29.95;
+const turkiyedeMi = ([en, boy]) => en > 35.7 && en < 42.2 && boy > 25.6 && boy < 44.9;
+const olasiYer = (ilan, k) => (ilan.tur === 'satilik' ? turkiyedeMi(k) : istanbuldaMi(k));
 
 async function konumIsaretle(ilan) {
   const alan = ekran.querySelector('[data-konum-alani]');
@@ -577,7 +581,7 @@ async function konumIsaretle(ilan) {
   const kaydet = alan.querySelector('[data-konum-kaydet]');
   const L = await leafletYukle();
   const baslangic = KONUM_VAR(ilan) ? [ilan.enlem, ilan.boylam]
-    : MAHALLE_KONUMLARI[mahalleKodu(ilan)] ?? JSON.parse(localStorage.getItem(`kiralik-ev-konum:${mahalleKodu(ilan)}`) ?? 'null') ?? VIZYON_PARK;
+    : kayitliMahalleKonumu(konumKodu(ilan)) ?? (await mahalleKonumu(konumKodu(ilan), ilan)) ?? VIZYON_PARK;
   const mini = L.map('mini-harita', { zoomSnap: 0.5 }).setView(baslangic, KONUM_VAR(ilan) ? 17 : 15);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
@@ -598,14 +602,14 @@ async function konumIsaretle(ilan) {
     if (ad) {
       mesaj.textContent = `"${ad}" haritada aranıyor…`;
       const k = await siteAra(ad, ilan);
-      if (k && istanbuldaMi(k) && !secilen) {
+      if (k && olasiYer(ilan, k) && !secilen) {
         sec(k, `"${ad}" bulundu (doğruysa kaydedin, değilse doğru yere dokunun)`);
         mini.setView(k, 17);
       } else if (!secilen) {
-        mesaj.textContent = `"${ad}" haritada bulunamadı. Sahibinden'de ilanı açıp 📍 konum düğmesine dokunun ya da haritada yerine dokunun.`;
+        mesaj.textContent = `"${ad}" haritada bulunamadı. İlanı sitede açıp 📍 konum düğmesine dokunun ya da haritada yerine dokunun.`;
       }
     } else {
-      mesaj.textContent = "İlanda site adı yok. Sahibinden'de ilanı açıp 📍 konum düğmesine dokunun ya da haritada yerine dokunun.";
+      mesaj.textContent = "İlanda site adı yok. İlanı sitede açıp 📍 konum düğmesine dokunun ya da haritada yerine dokunun.";
     }
   }
   mini.on('click', (e) => sec([e.latlng.lat, e.latlng.lng], 'Seçilen yer'));
@@ -613,7 +617,7 @@ async function konumIsaretle(ilan) {
     const deger = e.target.value.trim();
     if (!deger) return;
     const k = koordinatCoz(deger);
-    if (k && istanbuldaMi(k)) { sec(k, 'Linkten alınan yer'); mini.setView(k, 17); return; }
+    if (k && olasiYer(ilan, k)) { sec(k, 'Linkten alınan yer'); mini.setView(k, 17); return; }
     mesaj.textContent = /goo\.gl|maps\.app/.test(deger)
       ? 'Kısa link okunamıyor. Linki tarayıcıda açın, adres çubuğundaki uzun linki yapıştırın ya da haritaya dokunun.'
       : 'Bu yazıdan konum çıkaramadım. Haritaya dokunarak da seçebilirsiniz.';
@@ -893,10 +897,10 @@ async function ayarlarEkrani(formK = null) {
     <button class="buton ikincil varsayilan" type="button" id="varsayilan">İlk kriterlere dön</button>
     <section class="ayar-bolum">
       <h2>Konum düğmesi</h2>
-      <p class="ozellik">Sahibinden'de bir ilan sayfası açıkken bu yer imine dokunun: evin haritadaki tam yeri bu uygulamaya kaydedilir. Sayfayı siz açarsınız; düğme yalnızca ekrandaki haritanın noktasını alır.</p>
+      <p class="ozellik">sahibinden, Hepsiemlak ya da Emlakjet'te bir ilan sayfası açıkken bu yer imine dokunun (kiralık ve satılık): evin haritadaki tam yeri bu uygulamaya kaydedilir. Sayfayı siz açarsınız; düğme yalnızca ekrandaki haritanın noktasını alır.</p>
       <p class="ozellik"><b>Bilgisayarda:</b> Aşağıdaki pembe düğmeyi tutup Chrome'un yer imleri çubuğuna sürükleyin.</p>
-      <p><a class="buton" href="${esc(YER_IMI)}" onclick="event.preventDefault(); alert('Bu düğmeyi yer imleri çubuğuna sürükleyin. Sahibinden ilan sayfasında çalışır.')">📍 Haus-Raving'e konum gönder</a></p>
-      <p class="ozellik"><b>iPhone'da kurulum (bir kez):</b> 1) Bu sayfayı yer imlerine ekleyin (Paylaş → Yer İmi Ekle). 2) Aşağıdaki düğmeyle kodu kopyalayın. 3) Yer İmleri'nde eklediğiniz yer imini Düzenle'ye basın; adını "Konum gönder" yapın, adres kısmını silip kodu yapıştırın. <i>Kod güncellendiyse (20 Aralık) eski yer imini bu şekilde yeniden düzenleyin.</i></p>
+      <p><a class="buton" href="${esc(YER_IMI)}" onclick="event.preventDefault(); alert('Bu düğmeyi yer imleri çubuğuna sürükleyin. sahibinden, Hepsiemlak ve Emlakjet ilan sayfalarında çalışır.')">📍 Haus-Raving'e konum gönder</a></p>
+      <p class="ozellik"><b>iPhone'da kurulum (bir kez):</b> 1) Bu sayfayı yer imlerine ekleyin (Paylaş → Yer İmi Ekle). 2) Aşağıdaki düğmeyle kodu kopyalayın. 3) Yer İmleri'nde eklediğiniz yer imini Düzenle'ye basın; adını "Konum gönder" yapın, adres kısmını silip kodu yapıştırın. <i>Kod 27 Aralık'ta güncellendi (artık üç sitede çalışıyor); eski yer imini bu şekilde yeniden düzenleyin.</i></p>
       <p class="ozellik"><b>iPhone'da kullanım:</b> İlanı buradaki "İlanı Safari'de aç" düğmesiyle açın → Safari'nin alt çubuğundaki <b>kitap simgesine</b> (Yer İmleri) dokunun → <b>Konum gönder</b>. Adres çubuğuna yazıp öneriden açmayın; iPhone orada kodu çalıştırmaz ("Cannot Run Script").</p>
       <button class="buton ikincil" type="button" id="yer-imi-kopyala">Kodu kopyala</button>
       <p class="ozellik" id="yer-imi-mesaj"></p>
@@ -992,6 +996,10 @@ function leafletYukle() {
 
 const mahalleKodu = (ilan) => `${String(ilan.ilce ?? '').toLocaleLowerCase('tr').trim()}|${mahalleAnahtari(ilan.mahalle)}`;
 
+// Konum anahtarı: aynı adlı mahalleler karışmasın diye İstanbul dışında şehir de girer.
+const konumKodu = (ilan) => (ilan.il && ilan.il !== 'İstanbul' ? `${ilan.il}|` : '') + mahalleKodu({ ilce: ilan.ilce, mahalle: ilan.mahalle ?? '' });
+const kayitliMahalleKonumu = (kod) => MAHALLE_KONUMLARI[kod] ?? JSON.parse(localStorage.getItem(`kiralik-ev-konum:${kod}`) ?? 'null');
+
 // Listede olmayan mahalleyi OpenStreetMap'e bir kez sorar, cevabı telefonda saklar.
 async function mahalleKonumu(kod, ornek) {
   if (MAHALLE_KONUMLARI[kod]) return MAHALLE_KONUMLARI[kod];
@@ -999,7 +1007,7 @@ async function mahalleKonumu(kod, ornek) {
   const kayitli = localStorage.getItem(anahtar);
   if (kayitli) return JSON.parse(kayitli);
   try {
-    const q = `${ornek.mahalle}, ${ornek.ilce}, İstanbul`;
+    const q = [ornek.mahalle, ornek.ilce, ornek.il ?? (ornek.tur === 'satilik' ? null : 'İstanbul')].filter(Boolean).join(', ');
     const yanit = await fetch(`https://nominatim.openstreetmap.org/search?${new URLSearchParams({ q, format: 'jsonv2', limit: '1', countrycodes: 'tr' })}`);
     const [bulunan] = await yanit.json();
     const konum = bulunan ? [Number(bulunan.lat), Number(bulunan.lon)] : null;
@@ -1040,13 +1048,17 @@ function tutamakKur(panel, durumYap) {
   tutamak.addEventListener('pointercancel', birak);
 }
 
-async function haritaEkrani() {
-  const tumu = await kiraliklariGetir();
+async function haritaEkrani(satilik = false) {
+  const gorunum = satilik ? satilikHarita : ayar;
+  const tumu = satilik ? satilikSuz(await satiliklariGetir()) : await kiraliklariGetir();
+  let yersiz = 0;
   const gruplar = new Map();
   for (const i of tumu) {
-    if (!i.mahalle) continue;
-    const kod = mahalleKodu(i);
-    if (!gruplar.has(kod)) gruplar.set(kod, { kod, ad: i.mahalle, ilce: i.ilce, aktif: [], takilan: [], elenen: [] });
+    // Mahallesi yazmayan ilan: kendi noktası varsa yine görünür; satılıkta ilçenin ortasında toplanır.
+    const yeriVar = Boolean(i.mahalle || (satilik && i.ilce));
+    if (!yeriVar && !ilanNoktasi(i)) { if (i.uygun_mu && i.durum !== 'elendi') yersiz++; continue; }
+    const kod = yeriVar ? konumKodu(i) : '';
+    if (!gruplar.has(kod)) gruplar.set(kod, { kod, ornek: i, ad: i.mahalle ?? i.ilce ?? 'Mahallesi yazmayan', ilce: i.mahalle ? [i.ilce, satilik ? i.il : null].filter(Boolean).join(', ') : i.il ?? '', aktif: [], takilan: [], elenen: [] });
     const g = gruplar.get(kod);
     if (i.durum === 'elendi') g.elenen.push(i);
     else if (i.uygun_mu) g.aktif.push(i);
@@ -1058,6 +1070,7 @@ async function haritaEkrani() {
     <div class="harita-sayfa">
       <div id="harita"></div>
       <div class="harita-ust">
+        ${satilik ? '<a class="ipucu listeye" href="#/satilik">☰ Liste</a>' : ''}
         <span class="ipucu" id="lejant-notu"></span>
         <button class="yuvarlak-dugme" type="button" id="lejant-ac" aria-label="Renklerin anlamı">?</button>
       </div>
@@ -1065,8 +1078,9 @@ async function haritaEkrani() {
         <span><i class="nokta iyi"></i>Puan 70 ve üstü</span>
         <span><i class="nokta orta"></i>Puan 70'in altı</span>
         <span><i class="nokta elendi"></i>Mahalledeki ilanların hepsi elendi</span>
-        <span><i class="igne-ornek"></i>Gerçek yerini işaretlediğiniz ilan</span>
-        <span><i class="cizgi-m9"></i>M9 metro hattı</span>
+        <span><i class="igne-ornek"></i>İlandaki gerçek yeri alınmış ev</span>
+        ${satilik ? '' : '<span><i class="cizgi-m9"></i>M9 metro hattı</span>'}
+        ${yersiz ? `<p><b>${yersiz} uygun ilanın</b> yeri bilinmiyor (e-postada mahalle yazmıyor); haritada yok, listede var.</p>` : ''}
         <p>Yaklaşınca mahalleler ilan ilan noktalara ayrılır. Noktalar mahallenin içine dizilir; gerçek adres değildir.</p>
       </div>
       <section class="alt-panel" id="alt-panel" data-durum="kapali" aria-live="polite">
@@ -1088,8 +1102,9 @@ async function haritaEkrani() {
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
   }).addTo(harita);
 
-  // M9 hattı ve durakları
+  // M9 hattı ve durakları (yalnızca kiralıkta)
   const hat = M9_KONUMLARI.map(([, en, boy]) => [en, boy]);
+  if (!satilik) {
   L.polyline(hat, { color: '#6b5d00', weight: 7, opacity: 0.35 }).addTo(harita);
   L.polyline(hat, { color: '#f0d000', weight: 4 }).addTo(harita);
   for (const [ad, en, boy] of M9_KONUMLARI) {
@@ -1101,15 +1116,16 @@ async function haritaEkrani() {
     keyboard: false,
   }).addTo(harita);
 
-  const sinirlar = L.latLngBounds(hat);
+  }
+
+  const sinirlar = L.latLngBounds(satilik ? [] : hat);
   const mahalleKatmani = L.layerGroup().addTo(harita);
   const noktaKatmani = L.layerGroup().addTo(harita);
   const gercekKatmani = L.layerGroup().addTo(harita);
   const siteKatmani = L.layerGroup(); // site adından konumlananlar: yalnızca yakınlaşınca
   const isaretler = new Map();
-  for (const g of gruplar.values()) {
-    g.konum = await mahalleKonumu(g.kod, { mahalle: g.ad, ilce: g.ilce });
-    if (!g.konum) continue;
+  function grupEkle(g) {
+    if (!g.konum) return;
     sinirlar.extend(g.konum);
     const enIyi = g.aktif[0]?.puan;
     g.sinif = !g.aktif.length ? 'elendi' : enIyi >= 70 ? 'iyi' : 'orta';
@@ -1124,6 +1140,7 @@ async function haritaEkrani() {
     isaret.on('click', () => mahalleSec(g.kod));
     isaretler.set(g.kod, isaret);
   }
+  for (const g of gruplar.values()) { g.konum = g.kod ? kayitliMahalleKonumu(g.kod) : null; grupEkle(g); }
 
   // Gerçek konumu işaretlenmiş ilanlar her zaman kendi yerinde görünür.
   const puanSinifi = (i) => (i.puan >= 70 ? 'iyi' : 'orta');
@@ -1171,41 +1188,44 @@ async function haritaEkrani() {
         const aci = n * 2.39996;
         const yer = harita.unproject(merkez.add([r * Math.cos(aci), r * Math.sin(aci)]), z);
         L.marker(yer, {
-          icon: L.divIcon({ className: '', iconSize: null, html: `<button class="ilan-noktasi ${puanSinifi(i)}${ayar.ilan === i.id ? ' secili' : ''}" type="button">${esc(i.puan ?? '?')}</button>` }),
+          icon: L.divIcon({ className: '', iconSize: null, html: `<button class="ilan-noktasi ${puanSinifi(i)}${gorunum.ilan === i.id ? ' secili' : ''}" type="button">${esc(i.puan ?? '?')}</button>` }),
           zIndexOffset: 2000 - n,
         }).on('click', () => ilanSec(i, false)).addTo(noktaKatmani);
       });
     }
-    isaretler.forEach((m, k) => m.getElement()?.querySelector('.mahalle-isareti')?.classList.toggle('secili', k === ayar.mahalle));
+    isaretler.forEach((m, k) => m.getElement()?.querySelector('.mahalle-isareti')?.classList.toggle('secili', k === gorunum.mahalle));
   }
   harita.on('zoomend', ciz);
   harita.on('click', () => { if (altPanel.dataset.durum !== 'kapali') panelDurumu('kucuk'); });
 
-  if (ayar.haritaGorunumu) harita.setView(ayar.haritaGorunumu.merkez, ayar.haritaGorunumu.zoom);
-  else harita.fitBounds(sinirlar, { paddingTopLeft: [30, 30], paddingBottomRight: [30, 40] });
-  harita.on('moveend', () => { ayar.haritaGorunumu = { merkez: harita.getCenter(), zoom: harita.getZoom() }; });
+  if (gorunum.haritaGorunumu) harita.setView(gorunum.haritaGorunumu.merkez, gorunum.haritaGorunumu.zoom);
+  else if (!sinirlar.isValid()) harita.setView([39.6, 33], 5.5);
+  else harita.fitBounds(sinirlar, { maxZoom: 15, paddingTopLeft: satilik ? [45, 100] : [30, 30], paddingBottomRight: satilik ? [70, 50] : [30, 40] });
+  let elle = Boolean(gorunum.haritaGorunumu);
+  harita.on('dragstart', () => { elle = true; });
+  harita.on('moveend', () => { gorunum.haritaGorunumu = { merkez: harita.getCenter(), zoom: harita.getZoom() }; });
   ciz();
 
   const panel = document.getElementById('mahalle-paneli');
 
   function ilanSec(ilan, gercek) {
-    ayar.ilan = ilan.id;
-    const g = gruplar.get(mahalleKodu(ilan));
+    gorunum.ilan = ilan.id;
+    const g = [...gruplar.values()].find((x) => x.aktif.some((i) => i.id === ilan.id));
     panel.innerHTML = `
       <div class="mahalle-baslik">
-        <p class="ozet">${gercek ? (ilanNoktasi(ilan)?.tur === 'site' ? `${esc(ilanNoktasi(ilan).ad)} sitesi (başlıktan)` : 'İşaretlediğiniz konum') : 'Yaklaşık konum — mahallenin içinde'} ·
-          <button class="bagla" type="button" data-mahalle>${esc(g?.ad ?? '')} mahallesinin tüm ilanları</button></p>
+        <p class="ozet">${gercek ? (ilanNoktasi(ilan)?.tur === 'site' ? `${esc(ilanNoktasi(ilan).ad)} sitesi (başlıktan)` : 'İlanın gerçek yeri') : 'Yaklaşık konum — mahallenin içinde'} ·
+          <button class="bagla" type="button" data-mahalle>${esc(g?.ad ?? '')}: tüm ilanlar</button></p>
       </div>
       <div class="liste">${kart(ilan)}</div>`;
-    panel.querySelector('[data-mahalle]').addEventListener('click', () => mahalleSec(g.kod));
+    panel.querySelector('[data-mahalle]').addEventListener('click', () => { if (g) mahalleSec(g.kod); });
     panelDurumu('yarim');
     noktaKatmani.eachLayer((m) => m.getElement()?.querySelector('.ilan-noktasi')?.classList.remove('secili'));
     ciz();
   }
 
   function mahalleSec(kod) {
-    ayar.mahalle = kod;
-    ayar.ilan = null;
+    gorunum.mahalle = kod;
+    gorunum.ilan = null;
     const g = gruplar.get(kod);
     isaretler.forEach((m, k) => m.getElement()?.querySelector('.mahalle-isareti')?.classList.toggle('secili', k === kod));
     if (!g) { panel.innerHTML = ''; panelDurumu('kapali'); return; }
@@ -1215,7 +1235,7 @@ async function haritaEkrani() {
         <h2>${esc(g.ad)} <small>${esc(g.ilce)}</small></h2>
         <p class="ozet"><b>${g.aktif.length} uygun ilan</b>${g.takilan.length ? ` · ${g.takilan.length} kurallara takıldı` : ''}${g.elenen.length ? ` · ${g.elenen.length} elediniz` : ''}</p>
         ${!g.aktif.length && g.takilan[0] ? `<p class="neden-kutu">${esc((g.takilan[0].gerekceler?.[0] ?? '').replace(/^Elendi:\s*/, ''))}</p>` : ''}
-        ${g.aktif.length && harita.getZoom() < YAKIN ? '<button class="buton ikincil yaklas" type="button" data-yaklas>Haritada ilan ilan göster</button>' : ''}
+        ${g.konum && g.aktif.length && harita.getZoom() < YAKIN ? '<button class="buton ikincil yaklas" type="button" data-yaklas>Haritada ilan ilan göster</button>' : ''}
       </div>
       <div class="liste">${gosterilen.map(kart).join('')}</div>
       ${g.aktif.length > gosterilen.length ? `<p class="dipnot">İlk ${gosterilen.length} ilan gösteriliyor (puana göre). Hepsi için İlanlar sekmesine bakın.</p>` : ''}`;
@@ -1225,9 +1245,24 @@ async function haritaEkrani() {
     });
     panelDurumu('yarim');
   }
-  const oncekiIlan = ayar.ilan && tumu.find((i) => i.id === ayar.ilan);
+  // İlk kez görülen mahalleler OpenStreetMap'ten arkada, saniyede bir sorulur; cevaplar telefonda saklanır.
+  (async () => {
+    for (const g of gruplar.values()) {
+      if (g.konum || !g.kod) continue;
+      g.konum = await mahalleKonumu(g.kod, g.ornek);
+      if (!document.body.contains(harita.getContainer())) return;
+      if (g.konum) {
+        grupEkle(g);
+        ciz();
+        if (satilik && !elle && !gorunum.mahalle && !gorunum.ilan) harita.fitBounds(sinirlar, { maxZoom: 15, paddingTopLeft: [45, 100], paddingBottomRight: [70, 50] });
+      }
+      await new Promise((t) => setTimeout(t, 1100));
+    }
+  })();
+
+  const oncekiIlan = gorunum.ilan && tumu.find((i) => i.id === gorunum.ilan);
   if (oncekiIlan) ilanSec(oncekiIlan, Boolean(ilanNoktasi(oncekiIlan)));
-  else mahalleSec(ayar.mahalle && gruplar.has(ayar.mahalle) ? ayar.mahalle : null);
+  else mahalleSec(gorunum.mahalle && gruplar.has(gorunum.mahalle) ? gorunum.mahalle : null);
 }
 
 function girisEkrani(mesaj = '') {
@@ -1288,7 +1323,7 @@ function girisEkrani(mesaj = '') {
 
 // Yer imi düğmesi (K-031): kullanıcı ilan sayfasını kendisi açar, düğmeye dokununca
 // sayfadaki harita noktası #/konum/<ilan>/<enlem>/<boylam> olarak buraya gelir.
-const YER_IMI = `javascript:(()=>{if(!/sahibinden\\.com/.test(location.host)){alert('Bu düğme sahibinden ilan sayfasında çalışır.');return;}const g=document.getElementById('gmap')||document.querySelector('[data-lat][data-lon]');let lat=g&&g.dataset.lat,lon=g&&g.dataset.lon;if(!lat){const h=document.documentElement.innerHTML;const a=h.match(/lat(?:itude)?["'\\s:=]+(4[01]\\.\\d{4,})/i),b=h.match(/(?:lon|lng|longitude)["'\\s:=]+(2[89]\\.\\d{4,})/i);if(a&&b){lat=a[1];lon=b[1];}}const no=(g&&g.dataset.classifiedId)||(location.href.match(/(\\d{8,})/)||[])[1];if(!lat||!lon||!no){alert('Konum bulunamadı. Sayfadaki haritayı ya da Konum bölümünü açıp tekrar dokunun.');return;}location.href='${location.origin}${location.pathname}#/konum/sahibinden-'+no+'/'+lat+'/'+lon;})()`;
+const YER_IMI = yerImi(`${location.origin}${location.pathname}`);
 const BEKLEYEN_KONUM = 'kiralik-ev-bekleyen-konum';
 
 // iPhone'da sahibinden linki uygulamada açılır; orada yer imi çalışmaz. iOS 17+'da
@@ -1312,8 +1347,7 @@ async function bekleyenKonumuKaydet() {
   localStorage.removeItem(BEKLEYEN_KONUM);
   const [id, enlemY, boylamY] = JSON.parse(ham);
   const enlem = Number(enlemY), boylam = Number(boylamY);
-  const istanbulda = enlem > 40.7 && enlem < 41.6 && boylam > 27.9 && boylam < 29.95;
-  if (!id || !istanbulda) { kisaMesaj('Gelen konum anlaşılamadı.'); return false; }
+  if (!id || !turkiyedeMi([enlem, boylam])) { kisaMesaj('Gelen konum anlaşılamadı.'); return false; }
   const ilan = await konumKaydet(id, enlem, boylam);
   if (!ilan) { kisaMesaj('Bu ilan bizim listemizde yok, konum kaydedilmedi.'); location.hash = '#/'; return true; }
   ulasimOnbellek.clear();
@@ -1339,8 +1373,9 @@ const SATILIK_SIRA = {
   ucuz: ['En ucuz', (a, b) => (a.fiyat_tl ?? 1e12) - (b.fiyat_tl ?? 1e12)],
 };
 
-async function satilikEkrani() {
-  const hepsi = await satiliklariGetir();
+const satilikHarita = { mahalle: null, ilan: null, haritaGorunumu: null };
+// Liste ve harita aynı süzgeci kullanır.
+function satilikSuz(hepsi, haric) {
   const A = satilikAyar;
   const kosul = {
     il: (i) => A.il === 'hepsi' || i.il === A.il,
@@ -1348,13 +1383,20 @@ async function satilikEkrani() {
     fiyat: (i) => i.fiyat_tl == null || i.fiyat_tl <= A.enFazla || A.liste === 'takilan',
     kredi: (i) => !A.kredi || i.kredi === true,
   };
-  const suz = (haric) => hepsi.filter((i) => Object.entries(kosul).every(([k, f]) => k === haric || f(i)));
+  return hepsi.filter((i) => Object.entries(kosul).every(([k, f]) => k === haric || f(i)));
+}
+
+async function satilikEkrani() {
+  const hepsi = await satiliklariGetir();
+  const A = satilikAyar;
+  const suz = (haric) => satilikSuz(hepsi, haric);
   const liste = SATILIK_LISTELER.find((l) => l.kod === A.liste) ?? SATILIK_LISTELER[0];
   const secili = suz().filter(liste.sec).sort((SATILIK_SIRA[A.sira] ?? SATILIK_SIRA.puan)[1]);
   const dugme = (alan, kod, ad, sayi) => `<button type="button" data-ayar="${alan}" data-deger="${esc(kod)}" class="${String(A[alan]) === String(kod) ? 'secili' : ''}">${esc(ad)}${sayi != null ? ` <span>${sayi}</span>` : ''}</button>`;
   const say = (alan, f) => suz(alan).filter(liste.sec).filter(f).length;
 
   ekran.innerHTML = `
+    <div class="satilik-ust"><a class="buton" href="#/satilik/harita">🗺 Haritada gör</a><a class="buton ikincil" href="#/satilik/kredi">Kredi hesapla</a></div>
     <div class="kimden-secimi" role="group" aria-label="Kim satıyor">
       ${dugme('kimden', 'sahibi', 'Sahibinden', say('kimden', (i) => kimdenBul(i) === 'sahibi'))}
       ${dugme('kimden', 'emlak', 'Emlakçıdan', say('kimden', (i) => kimdenBul(i) === 'emlak'))}
@@ -1418,6 +1460,73 @@ async function satilikEkrani() {
   });
 }
 
+// ---------- Kredi hesaplama (K-041) ----------
+const KREDI_AYAR = 'kiralik-ev-kredi';
+const sayi = (n) => Math.round(n).toLocaleString('tr-TR');
+function krediPaneli() {
+  return `<section class="panel kredi" data-kredi>
+    <h3>Kredi hesapla</h3>
+    <div class="kimden-secimi">${Object.entries(KREDI_TURLERI).map(([k, t]) => `<button type="button" data-kredi-tur="${k}">${t.ad}</button>`).join('')}</div>
+    <div class="satilik-suzgec">
+      <label data-yalniz-konut>Evin fiyatı (TL)<input data-k="fiyat" inputmode="numeric"></label>
+      <label data-yalniz-konut>Peşinat <select data-k="pesinat">${[0, 10, 20, 25, 30, 40, 50, 60, 70, 75, 80].map((y) => `<option value="${y}">%${y}</option>`).join('')}</select></label>
+      <label data-diger>Kredi tutarı (TL)<input data-k="tutar" inputmode="numeric"></label>
+      <label>Vade <select data-k="vade"></select></label>
+      <label>Aylık faiz (%)<input data-k="faiz" inputmode="decimal"></label>
+    </div>
+    <div data-kredi-sonuc aria-live="polite"></div>
+    <a class="buton" data-kredi-link target="_blank" rel="noopener noreferrer">HangiKredi'de bankaları karşılaştır</a>
+    <p class="ozellik">Başlangıç oranı ${ORAN_TARIHI} günü HangiKredi'de görülen orandır, kendiliğinden güncellenmez. Düğmeyle güncel oranlara bakıp buraya yazabilirsiniz. Dosya masrafı, ekspertiz ve sigorta dahil değildir; ne kadar kredi çıkacağını banka belirler.</p>
+  </section>`;
+}
+function krediKur(kok, { fiyat = null, kira = null } = {}) {
+  const kayit = JSON.parse(localStorage.getItem(KREDI_AYAR) ?? '{}');
+  let tur = 'konut';
+  const al = (k) => kok.querySelector(`[data-k="${k}"]`);
+  const yaz = () => { kayit[tur] = { vade: al('vade').value, faiz: al('faiz').value, pesinat: al('pesinat').value }; localStorage.setItem(KREDI_AYAR, JSON.stringify(kayit)); };
+  function hesapla() {
+    const konut = tur === 'konut';
+    const evFiyati = tutarOku(al('fiyat').value);
+    const pesinat = konut ? evFiyati * Number(al('pesinat').value) / 100 : 0;
+    const tutar = konut ? evFiyati - pesinat : tutarOku(al('tutar').value);
+    const vade = Number(al('vade').value);
+    const s = krediHesapla(tur, tutar, oranOku(al('faiz').value), vade);
+    const link = kok.querySelector('[data-kredi-link]');
+    link.hidden = !s;
+    if (s) link.href = hangiKrediLinki(tur, tutar, vade);
+    kok.querySelector('[data-kredi-sonuc]').innerHTML = !s ? '<p class="ozellik">Tutarı ve faizi yazın.</p>' : `
+      <p class="ulasim-toplam">${sayi(s.taksit)} TL / ay</p>
+      <ul class="gerekce">
+        ${konut ? `<li>Peşinat ${sayi(pesinat)} TL · kredi ${sayi(tutar)} TL</li>` : ''}
+        <li>${vade} ayda toplam ${sayi(s.toplam)} TL ödenir (${sayi(s.faizTutari)} TL'si faiz${konut ? '' : ' ve vergi'})</li>
+        ${konut && kira ? `<li>Potansiyel kira ~${sayi(kira)} TL: ${kira >= s.taksit ? 'taksiti karşılıyor' : `taksitin %${Math.round(kira / s.taksit * 100)}'ini karşılıyor, her ay ${sayi(s.taksit - kira)} TL cepten`}</li>` : ''}
+      </ul>`;
+  }
+  function turSec(yeni) {
+    tur = yeni;
+    const t = KREDI_TURLERI[tur], k = kayit[tur] ?? {};
+    kok.querySelectorAll('[data-kredi-tur]').forEach((b) => b.classList.toggle('secili', b.dataset.krediTur === tur));
+    kok.querySelectorAll('[data-yalniz-konut]').forEach((x) => { x.hidden = tur !== 'konut'; });
+    kok.querySelectorAll('[data-diger]').forEach((x) => { x.hidden = tur === 'konut'; });
+    al('vade').innerHTML = t.vadeler.map((v) => `<option value="${v}">${v} ay${v >= 12 && v % 12 === 0 ? ` (${v / 12} yıl)` : ''}</option>`).join('');
+    al('vade').value = k.vade ?? t.vade;
+    al('faiz').value = k.faiz ?? String(t.faiz).replace('.', ',');
+    al('pesinat').value = k.pesinat ?? '20';
+    if (t.tutar) al('tutar').value = sayi(t.tutar);
+    hesapla();
+  }
+  al('fiyat').value = sayi(fiyat ?? SATILIK.enFazlaFiyat);
+  kok.querySelectorAll('[data-kredi-tur]').forEach((b) => b.addEventListener('click', () => turSec(b.dataset.krediTur)));
+  kok.querySelectorAll('[data-k]').forEach((x) => x.addEventListener('input', () => { yaz(); hesapla(); }));
+  for (const k of ['fiyat', 'tutar']) al(k).addEventListener('blur', () => { al(k).value = sayi(tutarOku(al(k).value)); });
+  turSec('konut');
+}
+function krediEkrani() {
+  ekran.innerHTML = `<a class="geri" href="#/satilik">‹ Satılık</a>${krediPaneli()}
+    <p class="dipnot"><a href="https://www.hangikredi.com/kredi/hesaplama-araclari" target="_blank" rel="noopener noreferrer">HangiKredi'nin bütün hesaplama araçları</a></p>`;
+  krediKur(ekran.querySelector('[data-kredi]'));
+}
+
 // ---------- İş (K-039): yalnızca bölüm açıldı, ayrıntılar konuşulacak ----------
 function isEkrani() {
   ekran.innerHTML = `
@@ -1452,7 +1561,8 @@ async function yonlendir(mesaj = '') {
   }
   const sekme = { satilik: 'satilik', is: 'is', ilanlar: 'ilanlar', harita: 'harita', bildirimler: 'bildirimler', ayarlar: 'ayarlar', ilan: 'ilan' }[parca[0]] ?? 'ana';
   document.querySelectorAll('[data-sekme]').forEach((a) => a.classList.toggle('aktif', a.dataset.sekme === sekme));
-  document.body.dataset.sekme = sekme;
+  const satilikHaritasi = sekme === 'satilik' && parca[1] === 'harita';
+  document.body.dataset.sekme = satilikHaritasi ? 'harita' : sekme;
   bolumuGoster(['satilik', 'is'].includes(sekme) ? sekme : 'kiralik');
   document.getElementById('sayfa-basligi').textContent = BASLIKLAR[sekme];
   document.body.classList.toggle('girissiz', !girisliMi());
@@ -1466,7 +1576,9 @@ async function yonlendir(mesaj = '') {
       if (parca[1]) { ayar.filtre = parca[1]; ayar.goster = SAYFA; }
       if (KIMDEN_SECENEKLERI.some((k) => k.kod === parca[2])) { kimdenSecimi = parca[2]; localStorage.setItem('kiralik-ev-kimden', kimdenSecimi); }
       await listeEkrani();
-    } else if (sekme === 'satilik') await satilikEkrani();
+    } else if (satilikHaritasi) await haritaEkrani(true);
+    else if (sekme === 'satilik' && parca[1] === 'kredi') krediEkrani();
+    else if (sekme === 'satilik') await satilikEkrani();
     else if (sekme === 'is') isEkrani();
     else if (sekme === 'harita') await haritaEkrani();
     else if (sekme === 'bildirimler') await bildirimlerEkrani();

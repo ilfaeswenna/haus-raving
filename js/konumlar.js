@@ -89,8 +89,9 @@ export function siteAdiCikar(ilan) {
 
 // Yalnızca kullanıcı düğmeye bastığında, tek sorgu (OpenStreetMap Nominatim, ücretsiz).
 export async function siteAra(ad, ilan) {
-  const q = [ad, ilan.ilce, 'İstanbul'].filter(Boolean).join(', ');
-  const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=tr&viewbox=28.5,41.25,29.1,40.9&bounded=1&q=${encodeURIComponent(q)}`;
+  const il = ilan.il ?? 'İstanbul';
+  const q = [ad, ilan.ilce, il].filter(Boolean).join(', ');
+  const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=tr${il === 'İstanbul' ? '&viewbox=27.9,41.6,29.95,40.8&bounded=1' : ''}&q=${encodeURIComponent(q)}`;
   try {
     const r = await fetch(url, { headers: { 'Accept-Language': 'tr' } });
     const [s] = await r.json();
@@ -99,6 +100,7 @@ export async function siteAra(ad, ilan) {
 }
 
 export function siteBul(ilan) {
+  if (ilan.il && ilan.il !== 'İstanbul') return null; // site listesi yalnızca İstanbul
   const t = `${ilan.baslik ?? ''} ${ilan.aciklama ?? ''}`.toLocaleLowerCase('tr');
   const s = SITE_KONUMLARI.find(([r]) => r.test(t));
   return s ? { ad: s[3], konum: [s[1], s[2]] } : null;
