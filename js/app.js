@@ -1,6 +1,7 @@
 import {
   ilanlariGetir, ilanGetir, durumGuncelle, konumKaydet, bakildiIsaretle, ilanBilgileriKaydet, begeniKaydet,
   ozetleriGetir, kontrolleriGetir, ayarlariGetir, ayarlariKaydet, puanlariYaz, notlariGetir, notEkle, yenile, ilanEkle,
+  isIlanlariGetir, isIlaniEkle, isIlaniGuncelle,
 } from './store.js';
 import {
   linktenOturumAl, girisliMi, kullaniciEposta, girisLinkiGonder, kodlaGiris, cikisYap, GirisGerekli,
@@ -10,7 +11,8 @@ import { ulasimHesapla, ulasimKisa, ulasimDetay } from './ulasim.js';
 import { aciklamaCoz } from './aciklama.js';
 import { mahalleAnahtari, yenidenPuanla, kimdenBul, esyaliBul } from './puanla.js';
 import { SATILIK, ILLER, satilikPuanla, satilikMetinCoz, linkCoz } from './satilik.js';
-import { KREDI_TURLERI, ORAN_TARIHI, krediHesapla, hangiKrediLinki, tutarOku, oranOku } from './kredi.js';
+import { KREDI_TURLERI, ORAN_TARIHI, bankalar, yillikKrediler, krediHesapla, hangiKrediLinki, tutarOku, oranOku } from './kredi.js';
+import { isEslestir, isLinkiCoz, isverenFirmasiMi, tazeMi, HAZIR_ARAMALAR } from './is.js';
 import { yerImi } from './yerimi.js';
 import { KRITERLER, kriterleriBirlestir, ayarlanabilirKisim, DONUSUM_MAHALLELERI } from './kriterler.js';
 
@@ -189,7 +191,7 @@ function kart(ilan) {
       </div>
       ${kutucuklar(ilan)}
       <p class="kart-baslik">${esc(ilan.baslik)}</p>
-      ${kiraSatiri(ilan)}
+      ${kiraSatiri(ilan)}${krediSatiri(ilan)}
       ${neden ? `<p class="neden">${esc(neden)}</p>` : ''}
       ${ilan.uygun_mu && ulasim(ilan) ? `<p class="ulasim">${esc(ulasimKisa(ulasim(ilan)))}</p>` : ''}
       ${etiketler(ilan)}
@@ -1460,9 +1462,25 @@ async function satilikEkrani() {
   });
 }
 
-// ---------- Kredi hesaplama (K-041) ----------
-const KREDI_AYAR = 'kiralik-ev-kredi';
+// ---------- Kredi hesaplama (K-041, K-042) ----------
+const KREDI_AYAR = 'kiralik-ev-kredi2';
+const krediAyari = () => JSON.parse(localStorage.getItem(KREDI_AYAR) ?? '{}');
+const pesinatYuzdesi = () => Number(krediAyari().konut?.pesinat ?? 20);
 const sayi = (n) => Math.round(n).toLocaleString('tr-TR');
+const oranYaz = (o) => o.toFixed(2).replace('.', ',');
+
+// Kartlarda: 1, 3, 5 ve 10 yıllık taksitler
+function krediSatiri(ilan) {
+  if (ilan.tur !== 'satilik' || !(ilan.fiyat_tl > 0)) return '';
+  const y = yillikKrediler(ilan.fiyat_tl, pesinatYuzdesi());
+  return `<div class="kredi-serit"><small>Aylık taksit (%${pesinatYuzdesi()} peşinatla)</small>${y.map((k) => `<span>${k.yil} yıl<b>${sayi(k.taksit)}</b></span>`).join('')}</div>`;
+}
+function yillikTablo(fiyat, pesinat) {
+  return `<table class="kredi-tablo"><thead><tr><th>Vade</th><th>En düşük faiz</th><th>Aylık taksit</th><th>Toplam ödeme</th></tr></thead><tbody>
+    ${yillikKrediler(fiyat, pesinat).map((k) => `<tr><td>${k.yil} yıl</td><td>%${oranYaz(k.faiz)}<small>${esc(k.banka)}</small></td><td><b>${sayi(k.taksit)}</b></td><td>${sayi(k.toplam)}</td></tr>`).join('')}
+  </tbody></table>`;
+}
+
 function krediPaneli() {
   return `<section class="panel kredi" data-kredi>
     <h3>Kredi hesapla</h3>
@@ -1471,53 +1489,74 @@ function krediPaneli() {
       <label data-yalniz-konut>Evin fiyatı (TL)<input data-k="fiyat" inputmode="numeric"></label>
       <label data-yalniz-konut>Peşinat <select data-k="pesinat">${[0, 10, 20, 25, 30, 40, 50, 60, 70, 75, 80].map((y) => `<option value="${y}">%${y}</option>`).join('')}</select></label>
       <label data-diger>Kredi tutarı (TL)<input data-k="tutar" inputmode="numeric"></label>
+    </div>
+    <div data-yillik data-yalniz-konut></div>
+    <h4>Banka ve vade seçin</h4>
+    <div class="satilik-suzgec">
       <label>Vade <select data-k="vade"></select></label>
       <label>Aylık faiz (%)<input data-k="faiz" inputmode="decimal"></label>
+      <label class="genis">Banka <select data-k="banka"></select></label>
     </div>
     <div data-kredi-sonuc aria-live="polite"></div>
     <a class="buton" data-kredi-link target="_blank" rel="noopener noreferrer">HangiKredi'de bankaları karşılaştır</a>
-    <p class="ozellik">Başlangıç oranı ${ORAN_TARIHI} günü HangiKredi'de görülen orandır, kendiliğinden güncellenmez. Düğmeyle güncel oranlara bakıp buraya yazabilirsiniz. Dosya masrafı, ekspertiz ve sigorta dahil değildir; ne kadar kredi çıkacağını banka belirler.</p>
+    <p class="ozellik">Oranlar ve masraflar ${ORAN_TARIHI} günü HangiKredi'den alındı; kendiliğinden güncellenmez. Faiz değiştiyse düğmeyle bakıp yeni oranı yazın. Bazı bankalar yüksek tutarda kredi vermeyebilir; ne kadar çıkacağını banka belirler.</p>
   </section>`;
 }
 function krediKur(kok, { fiyat = null, kira = null } = {}) {
-  const kayit = JSON.parse(localStorage.getItem(KREDI_AYAR) ?? '{}');
+  const kayit = krediAyari();
   let tur = 'konut';
   const al = (k) => kok.querySelector(`[data-k="${k}"]`);
-  const yaz = () => { kayit[tur] = { vade: al('vade').value, faiz: al('faiz').value, pesinat: al('pesinat').value }; localStorage.setItem(KREDI_AYAR, JSON.stringify(kayit)); };
+  const tutarBul = () => (tur === 'konut' ? tutarOku(al('fiyat').value) * (1 - Number(al('pesinat').value) / 100) : tutarOku(al('tutar').value));
+  function bankalariYaz(secili) {
+    const liste = bankalar(tur, Number(al('vade').value));
+    al('banka').innerHTML = liste.map((b) => `<option value="${esc(b.ad)}">${esc(b.ad)} · %${oranYaz(b.faiz)}</option>`).join('') + '<option value="elle">Faizi kendim yazdım</option>';
+    al('banka').value = liste.some((b) => b.ad === secili) ? secili : liste[0].ad;
+    faiziYaz();
+  }
+  const secilenBanka = () => bankalar(tur, Number(al('vade').value), tutarBul()).find((b) => b.ad === al('banka').value);
+  function faiziYaz() { const b = secilenBanka(); if (b) al('faiz').value = oranYaz(b.faiz); }
   function hesapla() {
     const konut = tur === 'konut';
     const evFiyati = tutarOku(al('fiyat').value);
-    const pesinat = konut ? evFiyati * Number(al('pesinat').value) / 100 : 0;
-    const tutar = konut ? evFiyati - pesinat : tutarOku(al('tutar').value);
+    const tutar = tutarBul();
     const vade = Number(al('vade').value);
-    const s = krediHesapla(tur, tutar, oranOku(al('faiz').value), vade);
+    const b = secilenBanka();
+    const s = krediHesapla(tur, tutar, oranOku(al('faiz').value), vade, b?.masraf ?? 0);
     const link = kok.querySelector('[data-kredi-link]');
     link.hidden = !s;
     if (s) link.href = hangiKrediLinki(tur, tutar, vade);
+    kok.querySelector('[data-yillik]').innerHTML = konut && evFiyati ? yillikTablo(evFiyati, Number(al('pesinat').value)) : '';
     kok.querySelector('[data-kredi-sonuc]').innerHTML = !s ? '<p class="ozellik">Tutarı ve faizi yazın.</p>' : `
-      <p class="ulasim-toplam">${sayi(s.taksit)} TL / ay</p>
+      <p class="ulasim-toplam">${s.taksit.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} TL / ay</p>
       <ul class="gerekce">
-        ${konut ? `<li>Peşinat ${sayi(pesinat)} TL · kredi ${sayi(tutar)} TL</li>` : ''}
-        <li>${vade} ayda toplam ${sayi(s.toplam)} TL ödenir (${sayi(s.faizTutari)} TL'si faiz${konut ? '' : ' ve vergi'})</li>
-        ${konut && kira ? `<li>Potansiyel kira ~${sayi(kira)} TL: ${kira >= s.taksit ? 'taksiti karşılıyor' : `taksitin %${Math.round(kira / s.taksit * 100)}'ini karşılıyor, her ay ${sayi(s.taksit - kira)} TL cepten`}</li>` : ''}
+        ${konut ? `<li>Peşinat ${sayi(evFiyati - tutar)} TL · kredi ${sayi(tutar)} TL</li>` : ''}
+        <li>${vade} ayda toplam ${sayi(s.toplam)} TL (${sayi(s.faizTutari)} TL faiz${konut ? '' : ' ve vergi'}${b ? `, ${sayi(s.masraf)} TL masraf` : '; masraf hariç'})</li>
+        ${konut && kira ? `<li>Potansiyel kira ~${sayi(kira)} TL: ${kira >= s.taksit ? 'taksiti karşılıyor' : `taksitin %${Math.round(kira / s.taksit * 100)} kadarını karşılıyor, her ay ${sayi(s.taksit - kira)} TL cepten`}</li>` : ''}
       </ul>`;
   }
   function turSec(yeni) {
     tur = yeni;
     const t = KREDI_TURLERI[tur], k = kayit[tur] ?? {};
-    kok.querySelectorAll('[data-kredi-tur]').forEach((b) => b.classList.toggle('secili', b.dataset.krediTur === tur));
+    kok.querySelectorAll('[data-kredi-tur]').forEach((x) => x.classList.toggle('secili', x.dataset.krediTur === tur));
     kok.querySelectorAll('[data-yalniz-konut]').forEach((x) => { x.hidden = tur !== 'konut'; });
     kok.querySelectorAll('[data-diger]').forEach((x) => { x.hidden = tur === 'konut'; });
-    al('vade').innerHTML = t.vadeler.map((v) => `<option value="${v}">${v} ay${v >= 12 && v % 12 === 0 ? ` (${v / 12} yıl)` : ''}</option>`).join('');
+    al('vade').innerHTML = t.vadeler.map((v) => `<option value="${v}">${v} ay${v % 12 === 0 ? ` (${v / 12} yıl)` : ''}</option>`).join('');
     al('vade').value = k.vade ?? t.vade;
-    al('faiz').value = k.faiz ?? String(t.faiz).replace('.', ',');
     al('pesinat').value = k.pesinat ?? '20';
     if (t.tutar) al('tutar').value = sayi(t.tutar);
+    bankalariYaz();
     hesapla();
   }
   al('fiyat').value = sayi(fiyat ?? SATILIK.enFazlaFiyat);
-  kok.querySelectorAll('[data-kredi-tur]').forEach((b) => b.addEventListener('click', () => turSec(b.dataset.krediTur)));
-  kok.querySelectorAll('[data-k]').forEach((x) => x.addEventListener('input', () => { yaz(); hesapla(); }));
+  kok.querySelectorAll('[data-kredi-tur]').forEach((x) => x.addEventListener('click', () => turSec(x.dataset.krediTur)));
+  kok.querySelectorAll('[data-k]').forEach((x) => x.addEventListener('input', () => {
+    if (x.dataset.k === 'faiz') al('banka').value = 'elle';
+    if (x.dataset.k === 'banka') faiziYaz();
+    if (x.dataset.k === 'vade' && al('banka').value !== 'elle') bankalariYaz(al('banka').value);
+    kayit[tur] = { vade: al('vade').value, pesinat: al('pesinat').value };
+    localStorage.setItem(KREDI_AYAR, JSON.stringify(kayit));
+    hesapla();
+  }));
   for (const k of ['fiyat', 'tutar']) al(k).addEventListener('blur', () => { al(k).value = sayi(tutarOku(al(k).value)); });
   turSec('konut');
 }
@@ -1527,20 +1566,125 @@ function krediEkrani() {
   krediKur(ekran.querySelector('[data-kredi]'));
 }
 
-// ---------- İş (K-039): yalnızca bölüm açıldı, ayrıntılar konuşulacak ----------
-function isEkrani() {
+// ---------- İş ilanları (K-043) ----------
+const IS_DURUM = { yeni: 'Yeni', ilgileniyor: 'İlgileniyorum', hazirlanacak: 'Başvuru hazırlanacak', basvuruldu: 'Başvuruldu', gorusme: 'Görüşme', elendi: 'Elendi' };
+const IS_KAYNAK = { kariyernet: 'Kariyer.net', linkedin: 'LinkedIn', firma: 'Firma sitesi', elle: 'Elle eklendi' };
+const IS_ALANLARI = [
+  ['hepsi', 'Hepsi', () => true],
+  ['kalite', 'Kalite kontrol', (i) => i.alanKodu === 'kalite'],
+  ['arge', 'Ar-Ge', (i) => i.alanKodu === 'arge' || i.alanKodu === 'validasyon'],
+  ['kimyager', 'Kimyager', (i) => i.alanKodu === 'kimyager'],
+  ['ruhsat', 'Ruhsat', (i) => i.alanKodu === 'ruhsat'],
+  ['yz', 'Yapay zekâ', (i) => i.dijital],
+  ['buyuk', 'Büyük firma', (i) => i.buyuk],
+];
+const isTakipte = (i) => ['ilgileniyor', 'hazirlanacak', 'basvuruldu', 'gorusme'].includes(i.durum);
+const IS_LISTELER = [
+  { kod: 'uygun', ad: 'Uygun', sec: (i) => i.uygun && i.durum === 'yeni' && !i.mevcut_isveren },
+  { kod: 'ilgi', ad: 'İlgilendiklerim', sec: (i) => i.durum === 'ilgileniyor' || i.durum === 'hazirlanacak' },
+  { kod: 'basvuru', ad: 'Başvurulanlar', sec: (i) => i.durum === 'basvuruldu' || i.durum === 'gorusme' },
+  { kod: 'diger', ad: 'Diğer ilanlar', sec: (i) => !i.uygun && i.durum === 'yeni' && !i.mevcut_isveren },
+  { kod: 'isveren', ad: 'Mevcut işveren', sec: (i) => i.mevcut_isveren && i.durum === 'yeni' },
+  { kod: 'elendi', ad: 'Elediklerim', sec: (i) => i.durum === 'elendi' },
+];
+const isAyar = { liste: 'uygun', alan: 'hepsi' };
+const isIlanlariHazirla = async () => (await isIlanlariGetir()).map((i) => ({ ...i, ...isEslestir(i) }));
+
+function isKarti(i) {
+  const etiket = [
+    i.durum !== 'yeni' ? `<span class="etiket durum">${esc(IS_DURUM[i.durum])}</span>` : '',
+    i.mevcut_isveren ? '<span class="etiket kirmizi">Dikkat: mevcut işveren</span>' : '',
+    i.dijital ? '<span class="etiket yeni">Yapay zekâ / dijital</span>' : '',
+    i.buyuk ? '<span class="etiket durum">Büyük firma</span>' : '',
+    ...i.sorulacak.map((s) => `<span class="etiket uyari">${esc(s)}</span>`),
+  ].join('');
+  return `<a class="kart ${i.uygun ? '' : 'uygunsuz'}" href="#/is/ilan/${encodeURIComponent(i.id)}">
+    <div class="kart-bas"><div class="kart-fiyat"><p class="is-baslik">${esc(i.baslik)}</p><div class="konum">${esc([i.firma, i.sehir].filter(Boolean).join(' · '))}</div></div>
+      ${i.puan != null ? puanRozeti({ uygun_mu: true, puan: i.puan }) : ''}</div>
+    <p class="neden">${esc(i.nedenler[0])}</p>
+    <div class="kart-alt"><div class="etiketler">${etiket}</div><span class="kaynak">${esc(IS_KAYNAK[i.kaynak] ?? '')}${i.tarih ? ` · ${kisaTarih(i.tarih)}` : ''}</span></div>
+  </a>`;
+}
+
+async function isEkrani() {
+  const hepsi = await isIlanlariHazirla();
+  // Yayında olduğu yakında görülmeyen ilan listeden düşer; takip edilenler kalır.
+  const guncel = hepsi.filter((i) => isTakipte(i) || tazeMi(i));
+  const alan = IS_ALANLARI.find(([k]) => k === isAyar.alan) ?? IS_ALANLARI[0];
+  const liste = IS_LISTELER.find((l) => l.kod === isAyar.liste) ?? IS_LISTELER[0];
+  const listede = guncel.filter(liste.sec);
+  const secili = listede.filter(alan[2]).sort((a, b) => (b.puan ?? -1) - (a.puan ?? -1) || String(b.tarih).localeCompare(String(a.tarih)));
+  const sonKontrol = hepsi.map((i) => i.son_kontrol).sort().at(-1);
   ekran.innerHTML = `
-    <section class="panel">
-      <h2>Fatih'in iş araması</h2>
-      <p>Bu bölüm açıldı ama henüz çalışmıyor. Birlikte karar vereceklerimiz:</p>
-      <ul class="gerekce">
-        <li>Hangi işler: meslek, pozisyon, sektör, deneyim</li>
-        <li>Nerede: şehir, uzaktan ya da ofisten</li>
-        <li>Maaş beklentisi ve istemediğimiz işler</li>
-        <li>Özgeçmiş ve ön yazı</li>
-        <li>Başvuru nasıl yapılacak</li>
-      </ul>
-    </section>`;
+    <div class="filtreler" role="group" aria-label="Liste">
+      ${IS_LISTELER.map((l) => `<button class="cip ${l === liste ? 'secili' : ''}" type="button" data-is-liste="${l.kod}">${l.ad}<span class="sayi">${guncel.filter(l.sec).length}</span></button>`).join('')}
+    </div>
+    <div class="filtreler" role="group" aria-label="Alan">
+      ${IS_ALANLARI.map(([k, ad, f]) => `<button class="cip ${k === alan[0] ? 'secili' : ''}" type="button" data-is-alan="${k}">${ad}<span class="sayi">${listede.filter(f).length}</span></button>`).join('')}
+    </div>
+    <div class="ozet-satiri"><p class="ozet"><b>${secili.length} ilan</b>${sonKontrol ? ` · yayında oldukları son ${kisaTarih(sonKontrol)} günü görüldü` : ''}${hepsi.length > guncel.length ? ` · ${hepsi.length - guncel.length} eski ilan gizlendi` : ''}</p>
+      <button id="yenile" class="yenile" type="button">↻ Yenile</button></div>
+    <div class="liste">${secili.map(isKarti).join('') || '<p class="bos">Bu seçimle ilan yok.</p>'}</div>
+    <details class="panel ilan-ekle"><summary>Sitelerde yeni ilanlara bak</summary>
+      <p class="ozellik">Aramalar hazır; dokununca site açılır. Beğendiğiniz ilanı aşağıdan ekleyin.</p>
+      <div class="hazir-aramalar">${HAZIR_ARAMALAR.map((a) => `<span>${esc(a.ad)}</span><a href="${esc(a.kariyer)}" target="_blank" rel="noopener noreferrer">Kariyer.net</a><a href="${esc(a.linkedin)}" target="_blank" rel="noopener noreferrer">LinkedIn</a>`).join('')}</div>
+    </details>
+    <details class="panel ilan-ekle"><summary>İş ilanı ekle</summary>
+      <form data-is-ekle>
+        <input name="link" type="url" required placeholder="İlanın linki" aria-label="İlanın linki">
+        <input name="baslik" required maxlength="200" placeholder="Görev adı" aria-label="Görev adı">
+        <input name="firma" maxlength="200" placeholder="Firma" aria-label="Firma">
+        <input name="sehir" maxlength="100" value="İstanbul" aria-label="Şehir">
+        <textarea name="aciklama" rows="5" maxlength="20000" placeholder="İlan metni (varsa daha doğru değerlendirilir)" aria-label="İlan metni"></textarea>
+        <button class="buton">Ekle ve değerlendir</button><p class="ozellik" data-mesaj></p>
+      </form></details>`;
+  ekran.querySelectorAll('[data-is-liste]').forEach((b) => b.addEventListener('click', () => { isAyar.liste = b.dataset.isListe; isAyar.alan = 'hepsi'; isEkrani(); }));
+  ekran.querySelectorAll('[data-is-alan]').forEach((b) => b.addEventListener('click', () => { isAyar.alan = b.dataset.isAlan; isEkrani(); }));
+  ekran.querySelector('#yenile').addEventListener('click', () => { yenile(); isEkrani(); });
+  ekran.querySelector('[data-is-ekle]').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const v = Object.fromEntries([...new FormData(e.target)].map(([k, x]) => [k, x.trim() || null]));
+    const mesaj = e.target.querySelector('[data-mesaj]');
+    const link = isLinkiCoz(v.link);
+    if (!link || !v.baslik) { mesaj.textContent = 'İlanın linkini ve görev adını yazın.'; return; }
+    try {
+      const bugun = gunAnahtari(new Date());
+      await isIlaniEkle({ ...link, baslik: v.baslik, firma: v.firma, sehir: v.sehir, aciklama: v.aciklama, tarih: bugun, son_kontrol: bugun, mevcut_isveren: isverenFirmasiMi(v.firma, hepsi) });
+      location.hash = `#/is/ilan/${encodeURIComponent(link.id)}`;
+    } catch (hata) { mesaj.textContent = `Eklenemedi: ${hata.message}`; }
+  });
+}
+
+async function isDetayi(id) {
+  const i = (await isIlanlariHazirla()).find((x) => x.id === id);
+  if (!i) { ekran.innerHTML = '<a class="geri" href="#/is">‹ İş ilanları</a><p class="bos">İlan bulunamadı ya da yayından kalktı.</p>'; return; }
+  const link = guvenliLink(i.url);
+  const secenek = Object.entries(IS_DURUM).filter(([k]) => !i.mevcut_isveren || ['yeni', 'elendi'].includes(k));
+  ekran.innerHTML = `<a class="geri" href="#/is">‹ İş ilanları</a>
+    <section class="panel"><h2>${esc(i.baslik)}</h2><p class="konum">${esc([i.firma, i.sehir, i.calisma].filter(Boolean).join(' · '))}</p>
+      ${i.mevcut_isveren ? '<p class="etiket kirmizi">Dikkat: mevcut işveren. Bu ilana başvuru hazırlanmaz.</p>' : ''}
+      <p class="ozellik">${esc(IS_KAYNAK[i.kaynak] ?? '')}${i.tarih ? ` · ilan tarihi ${kisaTarih(i.tarih)}` : ''} · yayında görüldü ${kisaTarih(i.son_kontrol)}</p>
+      ${link ? `<a class="buton" href="${esc(link)}" target="_blank" rel="noopener noreferrer">İlanı aç${i.mevcut_isveren ? '' : ' ve başvur'}</a>` : ''}</section>
+    <section class="panel"><h3>${i.uygun ? `Uygunluk ${i.puan}/100` : 'Neden önerilmedi'}</h3>
+      <ul class="gerekce">${[...i.nedenler, ...i.sorulacak].map((n) => `<li>${esc(n)}</li>`).join('')}</ul></section>
+    <section class="panel"><h3>Durum</h3><div class="filtreler sarili">${secenek.map(([k, ad]) => `<button type="button" class="cip ${i.durum === k ? 'secili' : ''}" data-is-durum="${k}">${ad}</button>`).join('')}</div>
+      ${i.durum === 'hazirlanacak' ? '<p class="ozellik">Claude\'a "bu ilana başvuru hazırla" deyince ilana uygun özgeçmiş ve ön yazı hazırlanır. Göndermeden önce her ilan için ayrıca onay istenir.</p>' : ''}</section>
+    <section class="panel"><form data-is-metin><h3>İlan metni ve not</h3>
+      <textarea name="aciklama" rows="6" maxlength="20000" placeholder="İlan metnini yapıştırırsanız uygunluk yeniden hesaplanır" aria-label="İlan metni">${esc(i.aciklama)}</textarea>
+      <textarea name="notu" rows="2" maxlength="2000" placeholder="Not" aria-label="Not">${esc(i.notu)}</textarea>
+      <button class="buton ikincil">Kaydet</button></form></section>
+    <button type="button" class="buton ikincil kotu" data-is-kalkti>İlan yayından kalkmış — kaldır</button>`;
+  const yaz = async (alanlar, mesaj) => {
+    try { await isIlaniGuncelle(id, alanlar); kisaMesaj(mesaj); } catch (hata) { kisaMesaj(`Kaydedilemedi: ${hata.message}`); return false; }
+    return true;
+  };
+  ekran.querySelectorAll('[data-is-durum]').forEach((b) => b.addEventListener('click', async () => { if (await yaz({ durum: b.dataset.isDurum }, IS_DURUM[b.dataset.isDurum])) isDetayi(id); }));
+  ekran.querySelector('[data-is-metin]').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const v = new FormData(e.target);
+    if (await yaz({ aciklama: v.get('aciklama').trim() || null, notu: v.get('notu').trim() || null }, 'Kaydedildi')) isDetayi(id);
+  });
+  ekran.querySelector('[data-is-kalkti]').addEventListener('click', async () => { if (await yaz({ durum: 'kalkti' }, 'Kaldırıldı')) location.hash = '#/is'; });
 }
 
 // Üstteki Kiralık / Satılık / İş çubuğu.
@@ -1579,7 +1723,8 @@ async function yonlendir(mesaj = '') {
     } else if (satilikHaritasi) await haritaEkrani(true);
     else if (sekme === 'satilik' && parca[1] === 'kredi') krediEkrani();
     else if (sekme === 'satilik') await satilikEkrani();
-    else if (sekme === 'is') isEkrani();
+    else if (sekme === 'is' && parca[1] === 'ilan') await isDetayi(decodeURIComponent(parca.slice(2).join('/')));
+    else if (sekme === 'is') await isEkrani();
     else if (sekme === 'harita') await haritaEkrani();
     else if (sekme === 'bildirimler') await bildirimlerEkrani();
     else if (sekme === 'ayarlar') await ayarlarEkrani();

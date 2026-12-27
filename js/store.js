@@ -97,6 +97,25 @@ export async function notEkle(ilanId, yazan, metin) {
 // Listeyi veritabanından yeniden çeker (ör. Deniz bir şey değiştirdiyse).
 export function yenile() {
   onbellek = null;
+  isOnbellek = null;
+}
+
+// ---- İş ilanları (K-043) ----
+let isOnbellek = null;
+
+export async function isIlanlariGetir() {
+  isOnbellek ??= await db('is_ilanlari?select=*&durum=neq.kalkti&order=tarih.desc.nullslast,id&limit=1000');
+  return isOnbellek;
+}
+
+export async function isIlaniEkle(ilan) {
+  await db('is_ilanlari?on_conflict=id', { method: 'POST', govde: { durum: 'yeni', ...ilan }, prefer: 'resolution=ignore-duplicates' });
+  isOnbellek = null;
+}
+
+export async function isIlaniGuncelle(id, alanlar) {
+  await db(`is_ilanlari?id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', govde: { ...alanlar, guncellenme: new Date().toISOString() } });
+  isOnbellek = null;
 }
 
 // ---- Bildirimler: özet e-postaları ve 3 saatlik kontroller ----

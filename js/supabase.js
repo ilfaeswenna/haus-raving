@@ -49,11 +49,24 @@ const DENEME = ['localhost', '127.0.0.1'].includes(location.hostname) && new URL
 export const girisliMi = () => DENEME || Boolean(oturum?.refresh_token);
 export const kullaniciEposta = () => (DENEME ? 'deneme modu' : oturum?.email ?? null);
 
-let denemeVerisi = null;
+let denemeVerisi = null, denemeIsleri = null;
 async function denemeDb(yol, { method = 'GET', govde } = {}) {
   // Deneme: 'yeni gelmiş' ilanları getiren tek bir kontrol kaydı
   if (yol.startsWith('kontroller') && method === 'GET') {
     return [{ zaman: new Date(Date.now() + 1000).toISOString(), eposta_sayisi: 2, yeni_ilan: 4, uygun_yeni_ilan: 4, ozet_gonderildi: true }];
+  }
+  if (yol.startsWith('is_ilanlari')) {
+    const bugun = new Date().toISOString().slice(0, 10);
+    const ornek = (id, baslik, firma, ek = {}) => ({ id, baslik, firma, kaynak: 'kariyernet', url: 'https://www.kariyer.net/', sehir: 'İstanbul(Avr.)', tarih: bugun, son_kontrol: bugun, durum: 'yeni', mevcut_isveren: false, ...ek });
+    denemeIsleri ??= [
+      ornek('d1', 'Analitik Metod Validasyon Uzmanı', 'Örnek İlaç'), ornek('d2', 'Kalite Kontrol Uzmanı', 'Deneme Farma'),
+      ornek('d3', 'Yapay Zeka Uzmanı', 'Örnek Kimya'), ornek('d4', 'Grafik Tasarım Uzmanı', 'Örnek Kimya'),
+      ornek('d5', 'Kalite Kontrol Uzmanı', 'Örnek İşveren İlaç', { mevcut_isveren: true }), ornek('d6', 'Kimyager', 'Eski Kozmetik', { son_kontrol: '2026-01-01' }),
+    ];
+    const isId = decodeURIComponent((yol.match(/id=eq\.([^&]+)/) ?? [])[1] ?? '');
+    if (method === 'POST') denemeIsleri = [...denemeIsleri, govde];
+    if (method === 'PATCH') denemeIsleri = denemeIsleri.map((i) => (i.id === isId ? { ...i, ...govde } : i));
+    return denemeIsleri.filter((i) => i.durum !== 'kalkti');
   }
   if (!yol.startsWith('ilanlar')) return method === 'GET' ? [] : [govde];
   if (!denemeVerisi) {
