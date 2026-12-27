@@ -468,3 +468,5 @@ body[data-bolum="satilik"] .harita-sayfa { bottom: 0; }
 .filtreler.sarili { flex-wrap: wrap; overflow: visible; }
 .hazir-aramalar { display: grid; grid-template-columns: 1fr auto auto; gap: 14px 16px; align-items: center; }
 .ilan-ekle form { display: grid; gap: 10px; }
+.is-firma { font-size: 18px; font-weight: 700; color: var(--yesil); margin: 0 0 2px; }
+.is-firma + .is-baslik { font-size: 16px; font-weight: 600; }

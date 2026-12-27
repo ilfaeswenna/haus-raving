@@ -1599,7 +1599,7 @@ function isKarti(i) {
     ...i.sorulacak.map((s) => `<span class="etiket uyari">${esc(s)}</span>`),
   ].join('');
   return `<a class="kart ${i.uygun ? '' : 'uygunsuz'}" href="#/is/ilan/${encodeURIComponent(i.id)}">
-    <div class="kart-bas"><div class="kart-fiyat"><p class="is-baslik">${esc(i.baslik)}</p><div class="konum">${esc([i.firma, i.sehir].filter(Boolean).join(' · '))}</div></div>
+    <div class="kart-bas"><div class="kart-fiyat"><p class="is-firma">${esc(i.firma ?? 'Firma yazmıyor')}</p><p class="is-baslik">${esc(i.baslik)}</p><div class="konum">${esc(i.sehir ?? '')}</div></div>
       ${i.puan != null ? puanRozeti({ uygun_mu: true, puan: i.puan }) : ''}</div>
     <p class="neden">${esc(i.nedenler[0])}</p>
     <div class="kart-alt"><div class="etiketler">${etiket}</div><span class="kaynak">${esc(IS_KAYNAK[i.kaynak] ?? '')}${i.tarih ? ` · ${kisaTarih(i.tarih)}` : ''}</span></div>
@@ -1661,7 +1661,7 @@ async function isDetayi(id) {
   const link = guvenliLink(i.url);
   const secenek = Object.entries(IS_DURUM).filter(([k]) => !i.mevcut_isveren || ['yeni', 'elendi'].includes(k));
   ekran.innerHTML = `<a class="geri" href="#/is">‹ İş ilanları</a>
-    <section class="panel"><h2>${esc(i.baslik)}</h2><p class="konum">${esc([i.firma, i.sehir, i.calisma].filter(Boolean).join(' · '))}</p>
+    <section class="panel"><p class="is-firma">${esc(i.firma ?? 'Firma yazmıyor')}</p><h2>${esc(i.baslik)}</h2><p class="konum">${esc([i.sehir, i.calisma].filter(Boolean).join(' · '))}</p>
       ${i.mevcut_isveren ? '<p class="etiket kirmizi">Dikkat: mevcut işveren. Bu ilana başvuru hazırlanmaz.</p>' : ''}
       <p class="ozellik">${esc(IS_KAYNAK[i.kaynak] ?? '')}${i.tarih ? ` · ilan tarihi ${kisaTarih(i.tarih)}` : ''} · yayında görüldü ${kisaTarih(i.son_kontrol)}</p>
       ${link ? `<a class="buton" href="${esc(link)}" target="_blank" rel="noopener noreferrer">İlanı aç${i.mevcut_isveren ? '' : ' ve başvur'}</a>` : ''}</section>
