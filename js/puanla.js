@@ -292,6 +292,18 @@ export function yenidenPuanla(eski, yil = new Date().getFullYear(), K = KRITERLE
   return degisti ? yeni : null;
 }
 
+// Eşyalı mı? Alan doluysa o; değilse başlık/açıklamadan (K-038). true | false | null (yazmıyor ya da ikisi de olur)
+export function esyaliBul(ilan) {
+  if (ilan.esyali === true || ilan.esyali === false) return ilan.esyali;
+  const baslik = kucuk(ilan.baslik);
+  // "beyaz eşyalı" yalnızca buzdolabı vb. demektir, evi eşyalı yapmaz.
+  const t = `${baslik} ${kucuk(ilan.aciklama)}`.replace(/beyaz\s+e[sş]yal[ıi]/g, ' ');
+  const bos = /e[sş]yas[ıi]z/.test(t) || /(?<![\p{L}])boş+(?![\p{L}])/u.test(baslik);
+  const dolu = /e[sş]yal[ıi]|mobilyal[ıi]|furnished/.test(t.replace(/unfurnished/g, ' '));
+  if (bos === dolu) return null;
+  return dolu;
+}
+
 // İlanı kim veriyor? Alan doluysa o; değilse başlık/açıklamadan tahmin. 'sahibi' | 'emlak' | null
 const SAHIBI_IFADESI = /sah[iı]b[iı]nden(?!\.com)|ev sah[iı]b[iı]/;
 const EMLAK_IFADESI = /re\/?max|gayrimenkul|emlak|realty|century ?21|coldwell|turyap|danışman|yatırım|invest|propert|keller|\bera\b|estate|komisyon/;

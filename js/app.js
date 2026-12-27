@@ -8,7 +8,7 @@ import {
 import { MAHALLE_KONUMLARI, M9_KONUMLARI, VIZYON_PARK, siteBul, siteAdiCikar, siteAra } from './konumlar.js';
 import { ulasimHesapla, ulasimKisa, ulasimDetay } from './ulasim.js';
 import { aciklamaCoz } from './aciklama.js';
-import { mahalleAnahtari, yenidenPuanla, kimdenBul } from './puanla.js';
+import { mahalleAnahtari, yenidenPuanla, kimdenBul, esyaliBul } from './puanla.js';
 import { KRITERLER, kriterleriBirlestir, ayarlanabilirKisim, DONUSUM_MAHALLELERI } from './kriterler.js';
 
 const DURUMLAR = [
@@ -87,6 +87,8 @@ function etiketler(ilan) {
   const sol = [];
   if (yeniMi(ilan)) sol.push('<span class="etiket yeni">yeni</span>');
   if (ilan.durum !== 'yeni') sol.push(`<span class="etiket durum">${esc(DURUM_ADI[ilan.durum] ?? ilan.durum)}</span>`);
+  const esyali = esyaliBul(ilan);
+  if (esyali != null) sol.push(`<span class="etiket esya">${esyali ? 'eşyalı' : 'eşyasız'}</span>`);
   const begeni = [['Ben', ilan.begeni_ben], ['Deniz', ilan.begeni_deniz]].filter(([, d]) => d).map(([k, d]) => `${k}: ${begeniAdi(d)}`);
   if (begeni.length) sol.push(`<span class="etiket begeni">❤ ${esc(begeni.join(' · '))}</span>`);
   const toplam = toplamAylik(ilan);
@@ -182,6 +184,15 @@ const KIMDEN_SECENEKLERI = [
 ];
 let kimdenSecimi = localStorage.getItem('kiralik-ev-kimden') || 'sahibi';
 const kimdenUyar = (kod) => (i) => kod === 'hepsi' || kimdenBul(i) === kod;
+// Eşyalı / eşyasız ayrımı (K-038)
+const ESYA_SECENEKLERI = [
+  { kod: 'hepsi', ad: 'Hepsi', sec: () => true },
+  { kod: 'esyali', ad: 'Eşyalı', sec: (i) => esyaliBul(i) === true },
+  { kod: 'esyasiz', ad: 'Eşyasız', sec: (i) => esyaliBul(i) === false },
+  { kod: 'belirsiz', ad: 'Yazmıyor', sec: (i) => esyaliBul(i) === null },
+];
+let esyaSecimi = localStorage.getItem('kiralik-ev-esya') || 'hepsi';
+const esyaUyar = (i) => (ESYA_SECENEKLERI.find((e) => e.kod === esyaSecimi) ?? ESYA_SECENEKLERI[0]).sec(i);
 const SEKMELER = [
   { kod: 'yeniGelen', ad: 'Yeni gelenler', sec: (i) => yeniMi(i) && i.durum === 'yeni' },
   { kod: 'bakilmamis', ad: 'Bakılmamış', sec: (i) => i.uygun_mu && i.durum === 'yeni' && !i.bakilma },
@@ -197,7 +208,8 @@ const SEKMELER = [
 ];
 
 async function listeEkrani() {
-  const hepsi = await ilanlariGetir();
+  const butunIlanlar = await ilanlariGetir();
+  const hepsi = butunIlanlar.filter(esyaUyar);
   // Listemiz (aranacak/gezilecek/gezildi) ve elediklerimiz kimden ayrımından etkilenmez.
   const ayrimli = (t) => !LISTEMIZ.includes(t.kod) && !['elendi', 'begenilen'].includes(t.kod);
   const kimdenSayisi = Object.fromEntries(KIMDEN_SECENEKLERI.map((k) => [k.kod,
@@ -214,6 +226,11 @@ async function listeEkrani() {
     : sekme.kod === 'begenilen' ? (a, b) => (begeniToplami(b) - begeniToplami(a)) || ((b.puan ?? -1) - (a.puan ?? -1))
     : (a, b) => (b.uygun_mu - a.uygun_mu) || ((b.puan ?? -1) - (a.puan ?? -1)));
   const kalan = Math.max(0, secili.length - ayar.goster);
+  const esyaSayisi = (e) => butunIlanlar.filter((i) => !ayrimli(sekme) || kimdenUyar(kimdenSecimi)(i)).filter(sekme.sec).filter(e.sec).length;
+  const esyaCubugu = `
+    <div class="esya-secimi" role="group" aria-label="Eşyalı mı">
+      ${ESYA_SECENEKLERI.map((e) => `<button type="button" data-esya="${e.kod}" class="${e.kod === esyaSecimi ? 'secili' : ''}">${esc(e.ad)} <span>${esyaSayisi(e)}</span></button>`).join('')}
+    </div>`;
 
   const cipler = SEKMELER.filter((t) => (!t.gizli || t.kod === sekme.kod) && (t.kod !== 'yeniGelen' || sayilar.yeniGelen)).map((t) => `
     <button class="cip ${t.kod === sekme.kod ? 'secili' : ''} ${t.kod === 'yeniGelen' ? 'cip-yeni' : ''}" data-filtre="${t.kod}">
@@ -243,6 +260,7 @@ async function listeEkrani() {
   ekran.innerHTML = `
     ${serit}
     ${kimdenCubugu}
+    ${esyaCubugu}
     <div class="filtreler" role="group" aria-label="İlanları süz">${cipler}</div>
     <div class="ozet-satiri">
       <p class="ozet"><b>${secili.length} ilan</b> · ${esc(aciklama)}</p>
@@ -251,6 +269,12 @@ async function listeEkrani() {
     <div class="liste">${secili.slice(0, ayar.goster).map(kart).join('') || '<p class="bos">Bu bölümde ilan yok.</p>'}</div>
     ${kalan ? `<button class="buton ikincil daha" id="daha" type="button">Daha fazla göster (${kalan} ilan daha)</button>` : ''}`;
 
+  ekran.querySelectorAll('[data-esya]').forEach((b) => b.addEventListener('click', () => {
+    esyaSecimi = b.dataset.esya;
+    localStorage.setItem('kiralik-ev-esya', esyaSecimi);
+    ayar.goster = SAYFA;
+    listeEkrani();
+  }));
   ekran.querySelectorAll('[data-kimden]').forEach((b) => b.addEventListener('click', () => {
     kimdenSecimi = b.dataset.kimden;
     localStorage.setItem('kiralik-ev-kimden', kimdenSecimi);
@@ -344,6 +368,7 @@ async function detayEkrani(id) {
         ${DURUMLAR.map((d) => `<button type="button" data-durum="${d.kod}" class="${ilan.durum === d.kod ? 'secili' : ''}">${esc(d.ad)}</button>`).join('')}
       </div>
       ${ilan.durum === 'elendi' ? '' : '<button type="button" class="buton ikincil kotu" data-kotu>Banyo/mutfak kötü — ele</button>'}
+      <button type="button" class="buton ikincil kotu" data-kalkti>İlan yayından kalkmış — kaldır</button>
     </section>
 
     ${ulasim(ilan) ? `<section class="panel">
@@ -390,7 +415,7 @@ async function detayEkrani(id) {
         ${bilgi('Kat', ilan.kat)}
         ${bilgi('Bina yaşı', ilan.bina_yasi)}
         ${bilgi('Isıtma', ilan.isitma)}
-        ${bilgi('Eşyalı', ilan.esyali == null ? null : ilan.esyali ? 'Evet' : 'Hayır')}
+        ${bilgi('Eşyalı', esyaliBul(ilan) == null ? null : esyaliBul(ilan) ? 'Evet' : 'Hayır')}
         ${bilgi('Kimden', KIMDEN_ADI[kimdenBul(ilan)] ?? null)}
         ${bilgi('Asansör', ilan.asansor == null ? null : ilan.asansor ? 'Var' : 'Yok')}
         ${bilgi('Site içi', ilan.site_ici == null ? null : ilan.site_ici ? 'Evet' : 'Hayır')}
@@ -452,6 +477,16 @@ async function detayEkrani(id) {
   ekran.querySelector('[data-geri]').addEventListener('click', (e) => {
     // Haritadan ya da listeden gelindiyse oraya dön.
     if (sessionStorage.getItem('kiralik-ev-icerden')) { e.preventDefault(); history.back(); }
+  });
+  ekran.querySelector('[data-kalkti]')?.addEventListener('click', async (e) => {
+    if (!confirm('İlan sitede artık yok mu? Uygulamadaki bütün listelerden kalkacak.')) return;
+    e.target.disabled = true;
+    try {
+      await durumGuncelle(ilan.id, 'kalkti');
+      yenile();
+      location.hash = '#/ilanlar';
+      kisaMesaj('İlan kaldırıldı');
+    } catch { e.target.disabled = false; kisaMesaj('Kaldırılamadı; tekrar deneyin.'); }
   });
   ekran.querySelector('[data-kotu]')?.addEventListener('click', async (e) => {
     e.currentTarget.disabled = true;

@@ -21,7 +21,8 @@ export async function ilanlariGetir() {
       hepsi.push(...parca);
       if (parca.length < 1000) break;
     }
-    onbellek = hepsi;
+    // Yayından kalkanlar hiçbir ekranda gösterilmez (K-038).
+    onbellek = hepsi.filter((i) => i.durum !== 'kalkti');
   }
   return onbellek;
 }

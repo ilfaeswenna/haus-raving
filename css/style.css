@@ -419,3 +419,11 @@ body[data-sekme="harita"] main { max-width: none; padding: 0; }
 /* Yazı tipi: Helvetica; başlıklar Helvetica Bold */
 button, input, select, textarea { font-family: inherit; }
 h1, h2, h3, h4, .logo, .bolum-basligi, .gun-basligi { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-weight: 700; }
+
+/* Eşyalı / eşyasız (K-038) */
+.esya-secimi { display: grid; grid-template-columns: repeat(4, auto); gap: 6px; margin: 0 0 10px; }
+.esya-secimi button { border: 1px solid var(--cizgi); background: var(--kart); border-radius: 10px; padding: 8px 4px; font-size: 13px; font-weight: 600; color: var(--yazi); }
+.esya-secimi button span { color: var(--yesil); }
+.esya-secimi button.secili { background: #000; border-color: #000; color: #fff; }
+.esya-secimi button.secili span { color: #fff; }
+.etiket.esya { background: #ececec; color: #333; }
