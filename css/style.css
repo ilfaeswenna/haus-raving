@@ -427,3 +427,21 @@ h1, h2, h3, h4, .logo, .bolum-basligi, .gun-basligi { font-family: "Helvetica Ne
 .esya-secimi button.secili { background: #000; border-color: #000; color: #fff; }
 .esya-secimi button.secili span { color: #fff; }
 .etiket.esya { background: #ececec; color: #333; }
+
+/* Kiralık / Satılık / İş (K-039) */
+.bolum-cubugu { display: grid; grid-template-columns: repeat(3, 1fr); background: #000; position: relative; z-index: 1099; }
+.bolum-cubugu a { padding: 11px 0; text-align: center; text-decoration: none; color: #bbb; font-weight: 700; font-size: 15px; border-bottom: 3px solid transparent; }
+.bolum-cubugu a.secili { color: #fff; border-bottom-color: #ff1a1a; }
+body.girissiz .bolum-cubugu, body[data-bolum="satilik"] .alt-cubuk, body[data-bolum="is"] .alt-cubuk { display: none; }
+.esya-secimi.iller { grid-template-columns: repeat(5, auto); }
+.satilik-suzgec { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 10px; font-size: 13px; color: var(--soluk); }
+.satilik-suzgec select { display: block; width: 100%; margin-top: 3px; padding: 9px 8px; border: 1px solid var(--cizgi); border-radius: 10px; background: #fff; font: inherit; font-size: 16px; color: var(--yazi); }
+.satilik-suzgec .tik { grid-column: 1 / 3; display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--yazi); }
+.satilik-suzgec .tik input { width: 20px; height: 20px; accent-color: var(--yesil); }
+.kira-getirisi { margin: 6px 0; padding: 8px 10px; border-radius: 10px; background: #e9f5ec; color: #14532d; font-size: 14px; }
+.kira-getirisi.bos { background: #f1f1f1; color: #666; }
+.etiket.kredi { background: #e9f5ec; color: #14532d; }
+.ilan-ekle { margin-top: 14px; }
+.ilan-ekle summary { font-weight: 700; cursor: pointer; }
+.ilan-ekle input, .ilan-ekle textarea { width: 100%; margin: 0 0 8px; padding: 10px; border: 1px solid var(--cizgi); border-radius: 10px; font: inherit; }
+[hidden] { display: none !important; }

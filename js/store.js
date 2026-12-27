@@ -7,7 +7,7 @@ const ILAN_ALANLARI = [
   'kira_tl', 'aidat_tl', 'depozito_tl', 'm2_brut', 'm2_net', 'oda', 'kat', 'kat_sayisi',
   'bina_yasi', 'isitma', 'esyali', 'asansor', 'site_ici', 'balkon', 'otopark', 'kimden',
   'aciklama', 'ilan_tarihi', 'puan', 'uygun_mu', 'gerekceler', 'eksik_bilgiler', 'durum',
-  'bulundugu_tarih', 'guncellenme', 'enlem', 'boylam', 'bakilma', 'begeni_ben', 'begeni_deniz',
+  'il', 'fiyat_tl', 'krediye_uygun', 'bulundugu_tarih', 'guncellenme', 'enlem', 'boylam', 'bakilma', 'begeni_ben', 'begeni_deniz',
 ];
 
 let onbellek = null; // sayfa açıkken ilan listesi bellekte tutulur
@@ -25,6 +25,12 @@ export async function ilanlariGetir() {
     onbellek = hepsi.filter((i) => i.durum !== 'kalkti');
   }
   return onbellek;
+}
+
+// Elle eklenen satılık ilan (K-039). Aynı ilan varsa dokunmaz.
+export async function ilanEkle(ilan) {
+  await db('ilanlar?on_conflict=id', { method: 'POST', govde: ilan, prefer: 'resolution=ignore-duplicates' });
+  onbellek = null;
 }
 
 export async function ilanGetir(id) {

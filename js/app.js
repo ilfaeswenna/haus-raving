@@ -1,6 +1,6 @@
 import {
   ilanlariGetir, ilanGetir, durumGuncelle, konumKaydet, bakildiIsaretle, ilanBilgileriKaydet, begeniKaydet,
-  ozetleriGetir, kontrolleriGetir, ayarlariGetir, ayarlariKaydet, puanlariYaz, notlariGetir, notEkle, yenile,
+  ozetleriGetir, kontrolleriGetir, ayarlariGetir, ayarlariKaydet, puanlariYaz, notlariGetir, notEkle, yenile, ilanEkle,
 } from './store.js';
 import {
   linktenOturumAl, girisliMi, kullaniciEposta, girisLinkiGonder, kodlaGiris, cikisYap, GirisGerekli,
@@ -9,6 +9,7 @@ import { MAHALLE_KONUMLARI, M9_KONUMLARI, VIZYON_PARK, siteBul, siteAdiCikar, si
 import { ulasimHesapla, ulasimKisa, ulasimDetay } from './ulasim.js';
 import { aciklamaCoz } from './aciklama.js';
 import { mahalleAnahtari, yenidenPuanla, kimdenBul, esyaliBul } from './puanla.js';
+import { SATILIK, ILLER, satilikPuanla, satilikMetinCoz, linkCoz } from './satilik.js';
 import { KRITERLER, kriterleriBirlestir, ayarlanabilirKisim, DONUSUM_MAHALLELERI } from './kriterler.js';
 
 const DURUMLAR = [
@@ -33,6 +34,20 @@ const ayar = {
   haritaGorunumu: null,       // haritanın son merkezi ve yakınlığı (geri dönünce aynı yer)
 };
 const SAYFA = 30;
+
+// Kiralık ekranların gördüğü ilanlar: satılıklar ve istemediğimiz mahalleler hiçbir yerde çıkmaz (K-039).
+async function kiraliklariGetir({ hepsi = false } = {}) {
+  const kiraliklar = (await ilanlariGetir()).filter((i) => i.tur !== 'satilik');
+  if (hepsi) return kiraliklar;
+  const istenmeyen = new Set(aktifKriterler.istenmeyenMahalleler ?? []);
+  return kiraliklar.filter((i) => !istenmeyen.has(mahalleKodu(i)));
+}
+// Satılıkların puanı ve kira tahmini her açılışta güncel kiralıklarla hesaplanır, saklanmaz.
+async function satiliklariGetir() {
+  const hepsi = await ilanlariGetir();
+  const kiraliklar = hepsi.filter((i) => i.tur !== 'satilik');
+  return hepsi.filter((i) => i.tur === 'satilik').map((i) => ({ ...i, ...satilikPuanla(i, kiraliklar) }));
+}
 
 // ---------- yardımcılar ----------
 
@@ -88,7 +103,8 @@ function etiketler(ilan) {
   if (yeniMi(ilan)) sol.push('<span class="etiket yeni">yeni</span>');
   if (ilan.durum !== 'yeni') sol.push(`<span class="etiket durum">${esc(DURUM_ADI[ilan.durum] ?? ilan.durum)}</span>`);
   const esyali = esyaliBul(ilan);
-  if (esyali != null) sol.push(`<span class="etiket esya">${esyali ? 'eşyalı' : 'eşyasız'}</span>`);
+  if (esyali != null && ilan.tur !== 'satilik') sol.push(`<span class="etiket esya">${esyali ? 'eşyalı' : 'eşyasız'}</span>`);
+  if (ilan.tur === 'satilik' && ilan.kredi) sol.push('<span class="etiket kredi">krediye uygun</span>');
   const begeni = [['Ben', ilan.begeni_ben], ['Deniz', ilan.begeni_deniz]].filter(([, d]) => d).map(([k, d]) => `${k}: ${begeniAdi(d)}`);
   if (begeni.length) sol.push(`<span class="etiket begeni">❤ ${esc(begeni.join(' · '))}</span>`);
   const toplam = toplamAylik(ilan);
@@ -104,6 +120,7 @@ function kisaTarih(iso) {
 }
 
 function fiyatSatiri(ilan) {
+  if (ilan.tur === 'satilik') return `<div class="fiyat">${ilan.fiyat_tl != null ? tl(ilan.fiyat_tl) : 'Fiyat yok'}</div>`;
   if (ilan.kira_tl == null) return '<div class="fiyat">Fiyat yok</div>';
   const aidat = ilan.aidat_tl != null ? ` <small>+ ${tl(ilan.aidat_tl)} aidat</small>` : ' <small>+ aidat ?</small>';
   return `<div class="fiyat">${tl(ilan.kira_tl)}${aidat}</div>`;
@@ -117,7 +134,7 @@ function kutucuklar(ilan) {
   return `<div class="kutucuklar">${parcalar.filter(Boolean).map((p) => `<span>${esc(p)}</span>`).join('')}</div>`;
 }
 
-const konumMetni = (ilan) => [ilan.mahalle, ilan.ilce].filter(Boolean).join(' · ');
+const konumMetni = (ilan) => [ilan.mahalle, ilan.ilce, ilan.tur === 'satilik' ? ilan.il : null].filter(Boolean).join(' · ');
 
 // İlanın bilinen yeri: işaretlenmiş konum, yoksa mahallenin ortası.
 // Haritada kendi noktası olan ilanlar: elle işaretlenen konum ya da başlıktaki site adı (K-029).
@@ -139,16 +156,24 @@ function haritadaGoster(ilan) {
   const yer = ilanKonumu(ilan);
   const ad = yer?.tam ? null : siteAdiCikar(ilan);
   const sorgu = yer?.tam ? yer.konum.join(',')
-    : [ad, ilan.mahalle, ilan.ilce, 'İstanbul'].filter(Boolean).join(', ');
+    : [ad, ilan.mahalle, ilan.ilce, ilan.il ?? (ilan.tur === 'satilik' ? null : 'İstanbul')].filter(Boolean).join(', ');
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(sorgu)}`;
 }
 const ulasimOnbellek = new Map();
 function ulasim(ilan) {
+  if (ilan.tur === 'satilik') return null;
   const yer = ilanKonumu(ilan);
   if (!yer) return null;
   const anahtar = yer.konum.join(',');
   if (!ulasimOnbellek.has(anahtar)) ulasimOnbellek.set(anahtar, ulasimHesapla(yer.konum));
   return { ...ulasimOnbellek.get(anahtar), tam: yer.tam };
+}
+
+// Satılıkta: kiraya verilirse ne getirir?
+function kiraSatiri(ilan) {
+  if (ilan.tur !== 'satilik') return '';
+  if (!ilan.kira_tahmini) return '<p class="kira-getirisi bos">Potansiyel kira: konum ya da büyüklük bilinmiyor</p>';
+  return `<p class="kira-getirisi">Potansiyel kira <b>~${tl(ilan.kira_tahmini.aylik)}/ay</b>${ilan.getiri != null ? ` · yılda %${String(ilan.getiri).replace('.', ',')}` : ''}${ilan.kira_tahmini.guven === 'kaba' ? ' · kaba tahmin' : ''}</p>`;
 }
 
 function kart(ilan) {
@@ -163,6 +188,7 @@ function kart(ilan) {
       </div>
       ${kutucuklar(ilan)}
       <p class="kart-baslik">${esc(ilan.baslik)}</p>
+      ${kiraSatiri(ilan)}
       ${neden ? `<p class="neden">${esc(neden)}</p>` : ''}
       ${ilan.uygun_mu && ulasim(ilan) ? `<p class="ulasim">${esc(ulasimKisa(ulasim(ilan)))}</p>` : ''}
       ${etiketler(ilan)}
@@ -208,7 +234,7 @@ const SEKMELER = [
 ];
 
 async function listeEkrani() {
-  const butunIlanlar = await ilanlariGetir();
+  const butunIlanlar = await kiraliklariGetir();
   const hepsi = butunIlanlar.filter(esyaUyar);
   // Listemiz (aranacak/gezilecek/gezildi) ve elediklerimiz kimden ayrımından etkilenmez.
   const ayrimli = (t) => !LISTEMIZ.includes(t.kod) && !['elendi', 'begenilen'].includes(t.kod);
@@ -310,7 +336,12 @@ function bilgi(ad, deger) {
 }
 
 async function detayEkrani(id) {
-  const ilan = await ilanGetir(id);
+  let ilan = await ilanGetir(id);
+  const satilik = ilan?.tur === 'satilik';
+  if (satilik) {
+    ilan = (await satiliklariGetir()).find((i) => i.id === id) ?? { ...ilan, ...satilikPuanla(ilan) };
+    bolumuGoster('satilik');
+  }
   if (!ilan) {
     ekran.innerHTML = '<a class="geri" href="#/ilanlar">‹ İlanlar</a><p class="bos">İlan bulunamadı.</p>';
     return;
@@ -322,7 +353,7 @@ async function detayEkrani(id) {
   const kim = localStorage.getItem('kiralik-ev-kim') || 'Ben';
 
   ekran.innerHTML = `
-    <a class="geri" href="#/ilanlar" data-geri>‹ Geri</a>
+    <a class="geri" href="${satilik ? '#/satilik' : '#/ilanlar'}" data-geri>‹ Geri</a>
 
     <section class="panel detay-bas">
       <div class="kart-bas">
@@ -339,6 +370,17 @@ async function detayEkrani(id) {
       <ul class="gerekce">${(ilan.gerekceler ?? []).map((g) => `<li>${esc(g)}</li>`).join('')}</ul>
       ${ilan.eksik_bilgiler?.length && !(ilan.gerekceler ?? []).some((g) => g.startsWith('Sorulmalı')) ? `<p class="ozellik">Sorulması gerekenler: ${ilan.eksik_bilgiler.map(esc).join(', ')}</p>` : ''}
     </section>
+
+    ${satilik ? `<section class="panel">
+      <h3>Kiraya verirsek</h3>
+      ${ilan.kira_tahmini ? `<p class="ulasim-toplam">~${tl(ilan.kira_tahmini.aylik)} / ay</p>
+      <ul class="gerekce">
+        <li>Dayanak: ${esc(ilan.kira_tahmini.kaynak)}</li>
+        ${ilan.getiri != null ? `<li>Yıllık getiri ~%${String(ilan.getiri).replace('.', ',')} · kendini ~${ilan.amorti} yılda öder</li>` : ''}
+      </ul>
+      <p class="ozellik">${{ iyi: 'Aynı mahalledeki benzer ilanlardan; oldukça güvenilir.', orta: 'Yakın ilanlardan; fikir verir.', kaba: 'Bölge ortalamasından kaba tahmin. Karar vermeden önce yakındaki kiralıklara bakın.' }[ilan.kira_tahmini.guven]} İlan fiyatlarına dayanır; aidat, vergi, boş ay ve kredi faizi düşülmedi.</p>`
+      : '<p class="ozellik">Hesaplamak için ilçe ve büyüklük (ya da oda sayısı) gerekiyor; bu bölge için kira verimiz de olmayabilir. İlan sayfasını aşağıya yapıştırırsanız yeniden denerim.</p>'}
+    </section>` : ''}
 
     <section class="panel">
       <h3>Ne kadar beğendik?</h3>
@@ -380,9 +422,9 @@ async function detayEkrani(id) {
 
     <section class="panel">
       <h3>Konum</h3>
-      <p class="ozellik">${KONUM_VAR(ilan) ? 'Haritada gerçek yeri işaretli.' : siteBul(ilan) ? `Başlıktaki site adından haritada <b>${esc(siteBul(ilan).ad)}</b> sitesinin yerinde gösteriliyor.` : 'Gerçek yeri bilinmiyor; haritada mahallenin içinde yaklaşık gösteriliyor.'}</p>
+      <p class="ozellik" ${satilik ? 'hidden' : ''}>${KONUM_VAR(ilan) ? 'Haritada gerçek yeri işaretli.' : siteBul(ilan) ? `Başlıktaki site adından haritada <b>${esc(siteBul(ilan).ad)}</b> sitesinin yerinde gösteriliyor.` : 'Gerçek yeri bilinmiyor; haritada mahallenin içinde yaklaşık gösteriliyor.'}</p>
       <a class="buton" href="${esc(haritadaGoster(ilan))}" target="_blank" rel="noopener noreferrer">📍 Google Maps'te konumu gör</a>
-      <button type="button" class="buton ikincil" data-konum-ac>${KONUM_VAR(ilan) ? 'Konumu değiştir' : 'Haritada yerini işaretle'}</button>
+      <button type="button" class="buton ikincil" data-konum-ac ${satilik ? 'hidden' : ''}>${KONUM_VAR(ilan) ? 'Konumu değiştir' : 'Haritada yerini işaretle'}</button>
       <div class="konum-alani" data-konum-alani hidden>
         <p class="ozellik">En kolayı: Sahibinden'de ilanı açın, 📍 konum düğmesine dokunun (kurulumu Ayarlar'da). Ya da bu haritada yerine dokunun, Google Maps linkini veya koordinatı yapıştırın.</p>
         <div id="mini-harita"></div>
@@ -396,8 +438,9 @@ async function detayEkrani(id) {
     </section>
 
     <section class="panel hatirlatma">
-      <h3>Kiralamadan önce</h3>
+      <h3>${satilik ? 'Satın almadan önce' : 'Kiralamadan önce'}</h3>
       <ul class="gerekce">
+        ${satilik ? '<li>Bankaya sorun: bu ev için ne kadar kredi çıkar? Ekspertiz değeri ve enerji sınıfı sonucu değiştirir.</li><li>Tapuda kat mülkiyeti, iskân, ipotek ve haciz olup olmadığına bakın.</li>' : ''}
         <li>Fotoğraflarda banyo ve mutfağa bakın; kötüyse yukarıdaki düğmeyle eleyin.</li>
         <li>Binayı e-Devlet'te <strong>Riskli Yapı Sorgulama</strong> ile kontrol edin (adresle sorgulanır).</li>
       </ul>
@@ -406,10 +449,10 @@ async function detayEkrani(id) {
     <section class="panel">
       <h3>Bilgiler</h3>
       <dl class="bilgiler">
-        ${bilgi('Kira', ilan.kira_tl != null ? tl(ilan.kira_tl) : null)}
+        ${satilik ? bilgi('Fiyat', ilan.fiyat_tl != null ? tl(ilan.fiyat_tl) : null) + bilgi('Krediye uygun', ilan.kredi == null ? null : ilan.kredi ? 'Evet' : 'Hayır') : bilgi('Kira', ilan.kira_tl != null ? tl(ilan.kira_tl) : null)}
         ${bilgi('Aidat', ilan.aidat_tl != null ? tl(ilan.aidat_tl) : null)}
-        ${bilgi('Toplam aylık', toplam != null && ilan.aidat_tl != null ? tl(toplam) : null)}
-        ${bilgi('Depozito', ilan.depozito_tl != null ? tl(ilan.depozito_tl) : null)}
+        ${satilik ? '' : bilgi('Toplam aylık', toplam != null && ilan.aidat_tl != null ? tl(toplam) : null)}
+        ${satilik ? '' : bilgi('Depozito', ilan.depozito_tl != null ? tl(ilan.depozito_tl) : null)}
         ${bilgi('Oda', ilan.oda)}
         ${bilgi('m² (net / brüt)', [ilan.m2_net, ilan.m2_brut].some(Boolean) ? `${ilan.m2_net ?? '–'} / ${ilan.m2_brut ?? '–'}` : null)}
         ${bilgi('Kat', ilan.kat)}
@@ -456,9 +499,9 @@ async function detayEkrani(id) {
     if (metin.length < 20) { mesaj.textContent = 'Önce açıklamayı yapıştırın.'; return; }
     e.currentTarget.disabled = true;
     mesaj.textContent = 'Okunuyor…';
-    const { alanlar } = aciklamaCoz(metin, ilan);
+    const { alanlar } = satilik ? satilikMetinCoz(metin, ilan) : aciklamaCoz(metin, ilan);
     const birlesik = { ...ilan, ...alanlar, aciklama: metin };
-    const yeni = yenidenPuanla(birlesik, new Date().getFullYear(), aktifKriterler) ?? birlesik;
+    const yeni = satilik ? satilikPuanla(birlesik) : yenidenPuanla(birlesik, new Date().getFullYear(), aktifKriterler) ?? birlesik;
     try {
       await ilanBilgileriKaydet(id, {
         ...alanlar, aciklama: metin,
@@ -484,7 +527,7 @@ async function detayEkrani(id) {
     try {
       await durumGuncelle(ilan.id, 'kalkti');
       yenile();
-      location.hash = '#/ilanlar';
+      location.hash = satilik ? '#/satilik' : '#/ilanlar';
       kisaMesaj('İlan kaldırıldı');
     } catch { e.target.disabled = false; kisaMesaj('Kaldırılamadı; tekrar deneyin.'); }
   });
@@ -600,7 +643,7 @@ function miniKart(ilan) {
 }
 
 async function anaEkran() {
-  const tumu = await ilanlariGetir();
+  const tumu = await kiraliklariGetir();
   const sayi = (kod) => tumu.filter(SEKMELER.find((t) => t.kod === kod).sec).length;
   const yeniSayisi = sayi('yeniGelen');
   const sonEklenme = tumu.reduce((en, i) => (i.eklenme && i.eklenme > en ? i.eklenme : en), '');
@@ -677,7 +720,7 @@ const tarihEtiketi = (anahtar) => {
 };
 
 async function bildirimlerEkrani() {
-  const [ozetler, kontroller, tumIlanlar] = await Promise.all([ozetleriGetir(), kontrolleriGetir(), ilanlariGetir()]);
+  const [ozetler, kontroller, tumIlanlar] = await Promise.all([ozetleriGetir(), kontrolleriGetir(), kiraliklariGetir()]);
 
   // 1) Gün gün gelen ilanlar
   const gelenGunler = new Map();
@@ -884,7 +927,7 @@ async function ayarlarEkrani(formK = null) {
       alt.querySelector('#onizle').addEventListener('click', onizle);
       return;
     }
-    const tumu = await ilanlariGetir();
+    const tumu = await kiraliklariGetir({ hepsi: true }); // gizli mahalleler de puanlanır; ayar açılırsa geri gelsinler
     const yil = new Date().getFullYear();
     const degisenler = tumu.map((i) => yenidenPuanla(i, yil, yeniK)).filter(Boolean);
     const eski = new Map(tumu.map((i) => [i.id, i]));
@@ -996,7 +1039,7 @@ function tutamakKur(panel, durumYap) {
 }
 
 async function haritaEkrani() {
-  const tumu = await ilanlariGetir();
+  const tumu = await kiraliklariGetir();
   const gruplar = new Map();
   for (const i of tumu) {
     if (!i.mahalle) continue;
@@ -1277,7 +1320,125 @@ async function bekleyenKonumuKaydet() {
   return true;
 }
 
-const BASLIKLAR = { ana: 'Haus-Raving', ilanlar: 'İlanlar', harita: 'Harita', bildirimler: 'Bildirimler', ayarlar: 'Ayarlar', ilan: 'İlan' };
+// ---------- Satılık (K-039) ----------
+const SATILIK_AYAR = 'kiralik-ev-satilik';
+const satilikAyar = { il: 'hepsi', kimden: 'hepsi', enFazla: SATILIK.enFazlaFiyat, kredi: false, sira: 'puan', liste: 'uygun',
+  ...JSON.parse(localStorage.getItem(SATILIK_AYAR) ?? '{}') };
+const SATILIK_LISTELER = [
+  { kod: 'uygun', ad: 'Uygun', sec: (i) => i.uygun_mu && i.durum === 'yeni' },
+  { kod: 'listemiz', ad: 'Listemiz', sec: (i) => LISTEMIZ.includes(i.durum) },
+  { kod: 'begenilen', ad: 'Beğendiklerimiz', sec: (i) => begeniToplami(i) > 0 && i.durum !== 'elendi' },
+  { kod: 'takilan', ad: 'Kurallara takılan', sec: (i) => !i.uygun_mu && i.durum === 'yeni' },
+  { kod: 'elendi', ad: 'Elediklerimiz', sec: (i) => i.durum === 'elendi' },
+];
+const SATILIK_SIRA = {
+  puan: ['Puan', (a, b) => (b.puan ?? -1) - (a.puan ?? -1)],
+  getiri: ['Kira getirisi', (a, b) => (b.getiri ?? -1) - (a.getiri ?? -1)],
+  ucuz: ['En ucuz', (a, b) => (a.fiyat_tl ?? 1e12) - (b.fiyat_tl ?? 1e12)],
+};
+
+async function satilikEkrani() {
+  const hepsi = await satiliklariGetir();
+  const A = satilikAyar;
+  const kosul = {
+    il: (i) => A.il === 'hepsi' || i.il === A.il,
+    kimden: (i) => A.kimden === 'hepsi' || kimdenBul(i) === A.kimden,
+    fiyat: (i) => i.fiyat_tl == null || i.fiyat_tl <= A.enFazla || A.liste === 'takilan',
+    kredi: (i) => !A.kredi || i.kredi === true,
+  };
+  const suz = (haric) => hepsi.filter((i) => Object.entries(kosul).every(([k, f]) => k === haric || f(i)));
+  const liste = SATILIK_LISTELER.find((l) => l.kod === A.liste) ?? SATILIK_LISTELER[0];
+  const secili = suz().filter(liste.sec).sort((SATILIK_SIRA[A.sira] ?? SATILIK_SIRA.puan)[1]);
+  const dugme = (alan, kod, ad, sayi) => `<button type="button" data-ayar="${alan}" data-deger="${esc(kod)}" class="${String(A[alan]) === String(kod) ? 'secili' : ''}">${esc(ad)}${sayi != null ? ` <span>${sayi}</span>` : ''}</button>`;
+  const say = (alan, f) => suz(alan).filter(liste.sec).filter(f).length;
+
+  ekran.innerHTML = `
+    <div class="kimden-secimi" role="group" aria-label="Kim satıyor">
+      ${dugme('kimden', 'sahibi', 'Sahibinden', say('kimden', (i) => kimdenBul(i) === 'sahibi'))}
+      ${dugme('kimden', 'emlak', 'Emlakçıdan', say('kimden', (i) => kimdenBul(i) === 'emlak'))}
+      ${dugme('kimden', 'hepsi', 'Hepsi', say('kimden', () => true))}
+    </div>
+    <div class="esya-secimi iller" role="group" aria-label="Şehir">
+      ${dugme('il', 'hepsi', 'Hepsi')}${ILLER.map((x) => dugme('il', x, x, say('il', (i) => i.il === x))).join('')}
+    </div>
+    <div class="satilik-suzgec">
+      <label>En fazla <select data-sec="enFazla">${[1, 1.5, 2, 2.5, 3, 3.5, 4].map((m) => `<option value="${m * 1e6}" ${A.enFazla === m * 1e6 ? 'selected' : ''}>${String(m).replace('.', ',')} milyon TL</option>`).join('')}</select></label>
+      <label>Sırala <select data-sec="sira">${Object.entries(SATILIK_SIRA).map(([k, [ad]]) => `<option value="${k}" ${A.sira === k ? 'selected' : ''}>${ad}</option>`).join('')}</select></label>
+      <label class="tik"><input type="checkbox" data-sec="kredi" ${A.kredi ? 'checked' : ''}> Yalnız "krediye uygun" yazanlar</label>
+    </div>
+    <div class="filtreler" role="group" aria-label="Liste">
+      ${SATILIK_LISTELER.map((l) => `<button class="cip ${l.kod === liste.kod ? 'secili' : ''}" type="button" data-ayar="liste" data-deger="${l.kod}">${esc(l.ad)}<span class="sayi">${suz().filter(l.sec).length}</span></button>`).join('')}
+    </div>
+    <div class="ozet-satiri">
+      <p class="ozet"><b>${secili.length} ilan</b> · krediye uygun olmayan, dönüşüm ya da deprem riski yazan ilanlar elenir.</p>
+      <button id="yenile" class="yenile" type="button">↻ Yenile</button>
+    </div>
+    <div class="liste">${secili.map(kart).join('') || `<p class="bos">${hepsi.length ? 'Bu seçimle ilan yok.' : 'Henüz satılık ilan yok. Sitelerde satılık arama kaydedilince ilanlar buraya kendiliğinden düşecek; beğendiğiniz ilanı aşağıdan da ekleyebilirsiniz.'}</p>`}</div>
+    <details class="panel ilan-ekle" ${hepsi.length ? '' : 'open'}>
+      <summary>Satılık ilan ekle</summary>
+      <p class="ozellik">İlanı sitede açın, linkini ve sayfadaki yazıyı kopyalayıp yapıştırın. Fiyatı, konumu ve kredi bilgisini okuyup kirasını hesaplarım.</p>
+      <input type="url" data-link placeholder="İlanın linki" aria-label="İlanın linki">
+      <textarea data-metin rows="5" placeholder="İlan sayfasındaki yazı (fiyat, konum, bilgiler, açıklama)" aria-label="İlan sayfasındaki yazı"></textarea>
+      <button class="buton" type="button" data-ekle>Ekle ve değerlendir</button>
+      <p class="ozellik" data-mesaj></p>
+    </details>`;
+
+  const kaydet = (alan, deger) => {
+    A[alan] = deger;
+    localStorage.setItem(SATILIK_AYAR, JSON.stringify(A));
+    satilikEkrani();
+  };
+  ekran.querySelectorAll('[data-ayar]').forEach((b) => b.addEventListener('click', () => kaydet(b.dataset.ayar, b.dataset.deger)));
+  ekran.querySelectorAll('[data-sec]').forEach((s) => s.addEventListener('change', () => kaydet(s.dataset.sec,
+    s.type === 'checkbox' ? s.checked : s.dataset.sec === 'enFazla' ? Number(s.value) : s.value)));
+  ekran.querySelector('#yenile').addEventListener('click', () => { yenile(); satilikEkrani(); });
+  ekran.querySelector('[data-ekle]').addEventListener('click', async (e) => {
+    const mesaj = ekran.querySelector('[data-mesaj]');
+    const metin = ekran.querySelector('[data-metin]').value.trim();
+    const link = linkCoz(ekran.querySelector('[data-link]').value);
+    if (!link) { mesaj.textContent = 'Link anlaşılamadı. sahibinden, Hepsiemlak ya da Emlakjet ilan linki yapıştırın.'; return; }
+    if (metin.length < 20) { mesaj.textContent = 'İlan sayfasındaki yazıyı da yapıştırın; fiyat ve konum oradan okunuyor.'; return; }
+    const { alanlar } = satilikMetinCoz(metin);
+    if (!alanlar.fiyat_tl) { mesaj.textContent = 'Yazıda fiyat bulamadım. Fiyatın olduğu bölümü de kopyalayın.'; return; }
+    e.target.disabled = true;
+    mesaj.textContent = 'Ekleniyor…';
+    try {
+      if (await ilanGetir(link.id)) { location.hash = `#/ilan/${encodeURIComponent(link.id)}`; return; }
+      const taslak = {
+        id: link.id, tur: 'satilik', kaynak: link.kaynak, kaynak_ilan_no: link.no, url: link.url,
+        baslik: metin.split('\n').map((x) => x.trim()).find((x) => x.length > 8)?.slice(0, 200) ?? 'Satılık ev',
+        durum: 'yeni', bulundugu_tarih: gunAnahtari(new Date()), ...alanlar, aciklama: metin.slice(0, 8000),
+      };
+      const p = satilikPuanla(taslak);
+      await ilanEkle({ ...taslak, uygun_mu: p.uygun_mu, puan: p.puan, gerekceler: p.gerekceler, eksik_bilgiler: p.eksik_bilgiler });
+      location.hash = `#/ilan/${encodeURIComponent(link.id)}`;
+    } catch (hata) { e.target.disabled = false; mesaj.textContent = `Eklenemedi: ${hata.message}`; }
+  });
+}
+
+// ---------- İş (K-039): yalnızca bölüm açıldı, ayrıntılar konuşulacak ----------
+function isEkrani() {
+  ekran.innerHTML = `
+    <section class="panel">
+      <h2>Fatih'in iş araması</h2>
+      <p>Bu bölüm açıldı ama henüz çalışmıyor. Birlikte karar vereceklerimiz:</p>
+      <ul class="gerekce">
+        <li>Hangi işler: meslek, pozisyon, sektör, deneyim</li>
+        <li>Nerede: şehir, uzaktan ya da ofisten</li>
+        <li>Maaş beklentisi ve istemediğimiz işler</li>
+        <li>Özgeçmiş ve ön yazı</li>
+        <li>Başvuru nasıl yapılacak</li>
+      </ul>
+    </section>`;
+}
+
+// Üstteki Kiralık / Satılık / İş çubuğu.
+function bolumuGoster(bolum) {
+  document.body.dataset.bolum = bolum;
+  document.querySelectorAll('[data-bolum-sec]').forEach((a) => a.classList.toggle('secili', a.dataset.bolumSec === bolum));
+}
+
+const BASLIKLAR = { satilik: 'Satılık', is: 'İş', ana: 'Haus-Raving', ilanlar: 'İlanlar', harita: 'Harita', bildirimler: 'Bildirimler', ayarlar: 'Ayarlar', ilan: 'İlan' };
 
 async function yonlendir(mesaj = '') {
   const hash = location.hash || '#/';
@@ -1287,9 +1448,10 @@ async function yonlendir(mesaj = '') {
     history.replaceState(null, '', '#/');
     return yonlendir(mesaj);
   }
-  const sekme = { ilanlar: 'ilanlar', harita: 'harita', bildirimler: 'bildirimler', ayarlar: 'ayarlar', ilan: 'ilan' }[parca[0]] ?? 'ana';
+  const sekme = { satilik: 'satilik', is: 'is', ilanlar: 'ilanlar', harita: 'harita', bildirimler: 'bildirimler', ayarlar: 'ayarlar', ilan: 'ilan' }[parca[0]] ?? 'ana';
   document.querySelectorAll('[data-sekme]').forEach((a) => a.classList.toggle('aktif', a.dataset.sekme === sekme));
   document.body.dataset.sekme = sekme;
+  bolumuGoster(['satilik', 'is'].includes(sekme) ? sekme : 'kiralik');
   document.getElementById('sayfa-basligi').textContent = BASLIKLAR[sekme];
   document.body.classList.toggle('girissiz', !girisliMi());
   if (!girisliMi()) return girisEkrani(mesaj);
@@ -1302,7 +1464,9 @@ async function yonlendir(mesaj = '') {
       if (parca[1]) { ayar.filtre = parca[1]; ayar.goster = SAYFA; }
       if (KIMDEN_SECENEKLERI.some((k) => k.kod === parca[2])) { kimdenSecimi = parca[2]; localStorage.setItem('kiralik-ev-kimden', kimdenSecimi); }
       await listeEkrani();
-    } else if (sekme === 'harita') await haritaEkrani();
+    } else if (sekme === 'satilik') await satilikEkrani();
+    else if (sekme === 'is') isEkrani();
+    else if (sekme === 'harita') await haritaEkrani();
     else if (sekme === 'bildirimler') await bildirimlerEkrani();
     else if (sekme === 'ayarlar') await ayarlarEkrani();
     else await anaEkran();
@@ -1334,7 +1498,7 @@ document.addEventListener('visibilitychange', async () => {
 // Harita tam ekranı için üst şerit ve alt çubuğun yüksekliği.
 function olculeriAyarla() {
   const kok = document.documentElement.style;
-  kok.setProperty('--ust-h', `${document.querySelector('.ust').offsetHeight}px`);
+  kok.setProperty('--ust-h', `${document.querySelector('.ust').offsetHeight + document.querySelector('.bolum-cubugu').offsetHeight}px`);
   kok.setProperty('--alt-h', `${document.querySelector('.alt-cubuk').offsetHeight}px`);
 }
 window.addEventListener('resize', olculeriAyarla);

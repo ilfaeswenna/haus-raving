@@ -69,6 +69,7 @@ async function denemeDb(yol, { method = 'GET', govde } = {}) {
     return denemeVerisi.filter((i) => i.id === id);
   }
   if (id) return denemeVerisi.filter((i) => i.id === id);
+  if (method === 'POST') { denemeVerisi = [...denemeVerisi, { begeni_ben: null, begeni_deniz: null, eklenme: new Date().toISOString(), ...govde }]; return [govde]; }
   const offset = Number((yol.match(/offset=(\d+)/) ?? [])[1] ?? 0);
   return denemeVerisi.slice(offset, offset + 1000);
 }
