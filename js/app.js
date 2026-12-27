@@ -105,7 +105,7 @@ function etiketler(ilan) {
   const esyali = esyaliBul(ilan);
   if (esyali != null && ilan.tur !== 'satilik') sol.push(`<span class="etiket esya">${esyali ? 'eşyalı' : 'eşyasız'}</span>`);
   if (ilan.tur === 'satilik' && ilan.kredi) sol.push('<span class="etiket kredi">krediye uygun</span>');
-  const begeni = [['Ben', ilan.begeni_ben], ['Deniz', ilan.begeni_deniz]].filter(([, d]) => d).map(([k, d]) => `${k}: ${begeniAdi(d)}`);
+  const begeni = [['Fatih', ilan.begeni_ben], ['Deniz', ilan.begeni_deniz]].filter(([, d]) => d).map(([k, d]) => `${k}: ${begeniAdi(d)}`);
   if (begeni.length) sol.push(`<span class="etiket begeni">❤ ${esc(begeni.join(' · '))}</span>`);
   const toplam = toplamAylik(ilan);
   if (ilan.uygun_mu && toplam != null && toplam > aktifKriterler.butce.normal) sol.push('<span class="etiket uyari">bütçenin üstünde</span>');
@@ -199,6 +199,8 @@ function kart(ilan) {
 
 const LISTEMIZ = ['aranacak', 'gezilecek', 'gezildi'];
 // Beğeni dereceleri (K-029), kişi başına ayrı.
+// Veritabanında 'Ben' diye kayıtlı kişi Fatih'tir; ekranda adıyla görünür.
+const kisiAdi = (k) => (k === 'Ben' ? 'Fatih' : k);
 const BEGENILER = [[4, 'Favori', '❤'], [3, 'Çok iyi', '★★★'], [2, 'İyi', '★★'], [1, 'Orta', '★']];
 const begeniToplami = (i) => (i.begeni_ben ?? 0) + (i.begeni_deniz ?? 0);
 const begeniAdi = (d) => BEGENILER.find(([v]) => v === d)?.[1];
@@ -386,7 +388,7 @@ async function detayEkrani(id) {
       <h3>Ne kadar beğendik?</h3>
       ${['Ben', 'Deniz'].map((kisi) => {
         const deger = kisi === 'Deniz' ? ilan.begeni_deniz : ilan.begeni_ben;
-        return `<div class="begeni-satir"><span>${kisi}</span><div class="begeniler">
+        return `<div class="begeni-satir"><span>${kisiAdi(kisi)}</span><div class="begeniler">
           ${BEGENILER.map(([v, ad]) => `<button type="button" data-begeni="${v}" data-kisi="${kisi}" class="${deger === v ? 'secili' : ''}">${esc(ad)}</button>`).join('')}
         </div></div>`;
       }).join('')}
@@ -473,13 +475,13 @@ async function detayEkrani(id) {
     <section class="panel" style="margin-top:12px">
       <h3>Notlar</h3>
       <ul class="notlar">
-        ${notlar.map((n) => `<li><div class="kim">${esc(n.yazan)} · ${esc(zaman(n.zaman))}</div>${esc(n.metin)}</li>`).join('') || '<li class="ozellik">Henüz not yok.</li>'}
+        ${notlar.map((n) => `<li><div class="kim">${esc(kisiAdi(n.yazan))} · ${esc(zaman(n.zaman))}</div>${esc(n.metin)}</li>`).join('') || '<li class="ozellik">Henüz not yok.</li>'}
       </ul>
       <form class="not-formu">
         <textarea name="metin" placeholder="Not yaz… (ör. ev sahibi akşam 7'den sonra aranmalı)" required></textarea>
         <div class="satir">
           <select name="yazan" aria-label="Notu yazan">
-            <option ${kim === 'Ben' ? 'selected' : ''}>Ben</option>
+            <option value="Ben" ${kim === 'Ben' ? 'selected' : ''}>Fatih</option>
             <option ${kim === 'Deniz' ? 'selected' : ''}>Deniz</option>
           </select>
           <button class="buton" type="submit">Notu ekle</button>
@@ -883,7 +885,7 @@ async function ayarlarEkrani(formK = null) {
   const kim = localStorage.getItem('kiralik-ev-kim') || 'Ben';
   ekran.innerHTML = `
     <p class="sayfa-aciklama">Ev kriterleriniz. Değiştirince bugüne kadarki bütün ilanlar yeniden puanlanır; yeni gelenler de bu ayarlarla değerlendirilir. Ayarlar ikiniz için ortaktır.</p>
-    <p class="son-degisiklik">${ayarKaydi ? `Son değişiklik: <b>${esc(ayarKaydi.guncelleyen ?? '?')}</b>, ${esc(zaman(ayarKaydi.guncellenme))}` : 'Şu an ilk belirlediğimiz kriterler kullanılıyor.'}</p>
+    <p class="son-degisiklik">${ayarKaydi ? `Son değişiklik: <b>${esc(kisiAdi(ayarKaydi.guncelleyen) ?? '?')}</b>, ${esc(zaman(ayarKaydi.guncellenme))}` : 'Şu an ilk belirlediğimiz kriterler kullanılıyor.'}</p>
     <form id="ayar-formu" novalidate>${ayarFormu(K)}</form>
     <div class="ayar-alt" id="ayar-alt">
       <button class="buton" type="button" id="onizle">Değişikliklerin etkisini gör</button>
@@ -946,7 +948,7 @@ async function ayarlarEkrani(formK = null) {
         </ul>
         ${genisliyorMu(aktifKriterler, yeniK) ? '<p class="uyari-kutu">Kriterleri genişletiyorsunuz. Sitelerdeki kayıtlı aramalar dar kalırsa bu yeni ilanlar e-postayla hiç gelmez; kayıtlı aramayı da güncellemeyi unutmayın.</p>' : ''}
         <label class="ayar-satir"><span>Değiştiren</span>
-          <select id="degistiren"><option ${kim === 'Ben' ? 'selected' : ''}>Ben</option><option ${kim === 'Deniz' ? 'selected' : ''}>Deniz</option></select></label>
+          <select id="degistiren"><option value="Ben" ${kim === 'Ben' ? 'selected' : ''}>Fatih</option><option ${kim === 'Deniz' ? 'selected' : ''}>Deniz</option></select></label>
         <button class="buton" type="button" id="kaydet">Kaydet ve uygula</button>`}
         <button class="bagla vazgec" type="button" id="vazgec">Vazgeç</button>
         <p class="ozellik" id="kayit-durumu"></p>
