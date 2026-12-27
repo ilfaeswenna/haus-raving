@@ -768,8 +768,8 @@ async function bildirimlerEkrani() {
     <p class="sayfa-aciklama">E-posta bildirimlerinden gelen ilanlar gün gün burada. Hepsi İlanlar sekmesinde de var.</p>
     ${gelenSirali.map(gunBolumu).join('') || '<p class="bos">Henüz bildirimden ilan gelmedi.</p>'}
     <details class="gecmis">
-      <summary>Kontrol geçmişi ve sabah özetleri</summary>
-      <p class="sayfa-aciklama">Program e-postalarınızı 3 saatte bir kontrol eder; sabah 08:00'den sonra size ve Deniz'e bir özet gönderir.</p>
+      <summary>Kontrol geçmişi</summary>
+      <p class="sayfa-aciklama">Program emlak bildirimlerini 3 saatte bir kontrol eder ve yeni ilanları buraya ekler. Özet e-postası kapalı.</p>
       ${sirali.map(([gun, g]) => `
         <section class="gun">
           <h3 class="bolum-basligi">${esc(gunAdi(gun))}</h3>
