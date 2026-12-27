@@ -352,6 +352,7 @@ async function detayEkrani(id) {
     return;
   }
   bakildiIsaretle(id).catch(() => {});
+
   const notlar = await notlariGetir(id);
   const link = guvenliLink(ilan.url);
   const toplam = toplamAylik(ilan);
@@ -1358,8 +1359,12 @@ const satilikAyar = { il: 'hepsi', kimden: 'hepsi', enFazla: SATILIK.enFazlaFiya
   ...JSON.parse(localStorage.getItem(SATILIK_AYAR) ?? '{}') };
 const SATILIK_LISTELER = [
   { kod: 'uygun', ad: 'Uygun', sec: (i) => i.uygun_mu && i.durum === 'yeni' },
-  { kod: 'listemiz', ad: 'Listemiz', sec: (i) => LISTEMIZ.includes(i.durum) },
+  { kod: 'yeniGelen', ad: 'Yeni gelenler', sec: (i) => yeniMi(i) && i.durum === 'yeni' },
+  { kod: 'bakilmamis', ad: 'Bakılmamış', sec: (i) => i.uygun_mu && i.durum === 'yeni' && !i.bakilma },
   { kod: 'begenilen', ad: 'Beğendiklerimiz', sec: (i) => begeniToplami(i) > 0 && i.durum !== 'elendi' },
+  { kod: 'aranacak', ad: 'Aranacak', sec: (i) => i.durum === 'aranacak' },
+  { kod: 'gezilecek', ad: 'Gezilecek', sec: (i) => i.durum === 'gezilecek' },
+  { kod: 'gezildi', ad: 'Gezildi', sec: (i) => i.durum === 'gezildi' },
   { kod: 'takilan', ad: 'Kurallara takılan', sec: (i) => !i.uygun_mu && i.durum === 'yeni' },
   { kod: 'elendi', ad: 'Elediklerimiz', sec: (i) => i.durum === 'elendi' },
 ];
@@ -1392,7 +1397,6 @@ async function satilikEkrani() {
   const say = (alan, f) => suz(alan).filter(liste.sec).filter(f).length;
 
   ekran.innerHTML = `
-    <div class="satilik-ust"><a class="buton" href="#/satilik/harita">🗺 Haritada gör</a><a class="buton ikincil" href="#/satilik/kredi">Kredi hesapla</a></div>
     <div class="kimden-secimi" role="group" aria-label="Kim satıyor">
       ${dugme('kimden', 'sahibi', 'Sahibinden', say('kimden', (i) => kimdenBul(i) === 'sahibi'))}
       ${dugme('kimden', 'emlak', 'Emlakçıdan', say('kimden', (i) => kimdenBul(i) === 'emlak'))}
@@ -1684,6 +1688,10 @@ async function isDetayi(id) {
 // Üstteki Kiralık / Satılık / İş çubuğu.
 function bolumuGoster(bolum) {
   document.body.dataset.bolum = bolum;
+  const alt = location.hash.split('/');
+  const satilikSekme = alt[2] === 'liste' ? (alt[3] === 'begenilen' ? 'begenilen' : 'ilanlar') : ['harita', 'kredi'].includes(alt[2]) ? alt[2] : 'ilanlar';
+  document.querySelectorAll('[data-satilik-sekme]').forEach((a) => a.classList.toggle('aktif', a.dataset.satilikSekme === satilikSekme));
+  olculeriAyarla();
   document.querySelectorAll('[data-bolum-sec]').forEach((a) => a.classList.toggle('secili', a.dataset.bolumSec === bolum));
 }
 
@@ -1713,7 +1721,10 @@ async function yonlendir(mesaj = '') {
       await listeEkrani();
     } else if (satilikHaritasi) await haritaEkrani(true);
     else if (sekme === 'satilik' && parca[1] === 'kredi') krediEkrani();
-    else if (sekme === 'satilik') await satilikEkrani();
+    else if (sekme === 'satilik') {
+      if (parca[1] === 'liste' && SATILIK_LISTELER.some((l) => l.kod === parca[2])) satilikAyar.liste = parca[2];
+      await satilikEkrani();
+    }
     else if (sekme === 'is' && parca[1] === 'ilan') await isDetayi(decodeURIComponent(parca.slice(2).join('/')));
     else if (sekme === 'is') await isEkrani();
     else if (sekme === 'harita') await haritaEkrani();
@@ -1749,7 +1760,7 @@ document.addEventListener('visibilitychange', async () => {
 function olculeriAyarla() {
   const kok = document.documentElement.style;
   kok.setProperty('--ust-h', `${document.querySelector('.ust').offsetHeight + document.querySelector('.bolum-cubugu').offsetHeight}px`);
-  kok.setProperty('--alt-h', `${document.querySelector('.alt-cubuk').offsetHeight}px`);
+  kok.setProperty('--alt-h', `${Math.max(...[...document.querySelectorAll('.alt-cubuk')].map((c) => c.offsetHeight))}px`);
 }
 window.addEventListener('resize', olculeriAyarla);
 olculeriAyarla();

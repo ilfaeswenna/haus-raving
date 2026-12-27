@@ -432,7 +432,7 @@ h1, h2, h3, h4, .logo, .bolum-basligi, .gun-basligi { font-family: "Helvetica Ne
 .bolum-cubugu { display: grid; grid-template-columns: repeat(3, 1fr); background: #000; position: relative; z-index: 1099; }
 .bolum-cubugu a { padding: 11px 0; text-align: center; text-decoration: none; color: #bbb; font-weight: 700; font-size: 15px; border-bottom: 3px solid transparent; }
 .bolum-cubugu a.secili { color: #fff; border-bottom-color: #ff1a1a; }
-body.girissiz .bolum-cubugu, body[data-bolum="satilik"] .alt-cubuk, body[data-bolum="is"] .alt-cubuk { display: none; }
+body.girissiz .bolum-cubugu, body[data-bolum="satilik"] .alt-cubuk:not(.satilik-cubugu), body[data-bolum="is"] .alt-cubuk, body[data-bolum="kiralik"] .satilik-cubugu { display: none; }
 .esya-secimi.iller { grid-template-columns: repeat(5, auto); }
 .satilik-suzgec { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 10px; font-size: 13px; color: var(--soluk); }
 .satilik-suzgec select { display: block; width: 100%; margin-top: 3px; padding: 9px 8px; border: 1px solid var(--cizgi); border-radius: 10px; background: #fff; font: inherit; font-size: 16px; color: var(--yazi); }
@@ -447,9 +447,7 @@ body.girissiz .bolum-cubugu, body[data-bolum="satilik"] .alt-cubuk, body[data-bo
 [hidden] { display: none !important; }
 
 /* Satılık harita ve kredi (K-041) */
-.satilik-ust { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 10px; }
-.satilik-ust .buton { margin: 0; text-align: center; }
-body[data-bolum="satilik"] .harita-sayfa { bottom: 0; }
+.satilik-cubugu { grid-template-columns: repeat(4, 1fr); }
 .ipucu.listeye { text-decoration: none; font-weight: 700; color: var(--yazi); }
 .satilik-suzgec input:not([type="checkbox"]) { display: block; width: 100%; margin-top: 3px; padding: 9px 8px; border: 1px solid var(--cizgi); border-radius: 10px; background: #fff; font: inherit; font-size: 16px; color: var(--yazi); }
 .kredi .kimden-secimi { grid-template-columns: repeat(3, 1fr); }
@@ -472,4 +470,4 @@ body[data-bolum="satilik"] .harita-sayfa { bottom: 0; }
 .is-firma + .is-baslik { font-size: 16px; font-weight: 600; }
 .kutular.dortlu { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .kutular.dortlu .kutu { min-width: 0; padding-left: 8px; padding-right: 4px; }
-.kutular.dortlu .kutu span { font-size: 11px; overflow-wrap: anywhere; }
+.kutular.dortlu .kutu span { font-size: 11px; -webkit-hyphens: auto; hyphens: auto; }
