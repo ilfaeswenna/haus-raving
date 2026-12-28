@@ -95,6 +95,12 @@ function konumBul(ilan) {
 
 const metin = (ilan) => kucuk(`${ilan.baslik ?? ''} ${ilan.aciklama ?? ''}`);
 
+// Kiralıkta istenmeyen ilçe (K-046): ilçe yazmıyorsa başlığa bakılır. Dönüş: ilçe adı ya da null.
+export function istenmeyenIlce(ilan, K = KRITERLER) {
+  const ilce = kucuk(ilan.ilce).trim();
+  return (K.istenmeyenIlceler ?? []).find((i) => (ilce ? ilce === i : kucuk(ilan.baslik).includes(i))) ?? null;
+}
+
 export function puanla(ilan, yil = new Date().getFullYear(), K = KRITERLER) {
   const E = K.elemeler ?? {};
   const elemeler = [];
@@ -104,6 +110,9 @@ export function puanla(ilan, yil = new Date().getFullYear(), K = KRITERLER) {
 
   // --- 1. Olmazsa olmazlar ---
   if (E.anadolu !== false && K.anadoluIlceleri.includes(konum.ilce)) elemeler.push(`Anadolu yakası (${ilan.ilce})`);
+
+  const kotuIlce = istenmeyenIlce(ilan, K);
+  if (kotuIlce) elemeler.push(`İstemediğimiz ilçe (${ilan.ilce || kotuIlce})`);
 
   // Kentsel dönüşüm (K-024): ilan edilmiş alanın bulunduğu mahalle ya da metinde açık ifade.
   // İstemediğimiz mahalleler (K-029)

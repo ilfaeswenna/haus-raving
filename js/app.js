@@ -9,7 +9,7 @@ import {
 import { MAHALLE_KONUMLARI, M9_KONUMLARI, VIZYON_PARK, siteBul, siteAdiCikar, siteAra } from './konumlar.js';
 import { ulasimHesapla, ulasimKisa, ulasimDetay } from './ulasim.js';
 import { aciklamaCoz } from './aciklama.js';
-import { mahalleAnahtari, yenidenPuanla, kimdenBul, esyaliBul } from './puanla.js';
+import { mahalleAnahtari, yenidenPuanla, kimdenBul, esyaliBul, istenmeyenIlce } from './puanla.js';
 import { SATILIK, ILLER, satilikPuanla, satilikMetinCoz, linkCoz } from './satilik.js';
 import { KREDI_TURLERI, ORAN_TARIHI, bankalar, yillikKrediler, krediHesapla, hangiKrediLinki, tutarOku, oranOku } from './kredi.js';
 import { isEslestir, isLinkiCoz, isverenFirmasiMi, tazeMi, HAZIR_ARAMALAR } from './is.js';
@@ -44,7 +44,7 @@ async function kiraliklariGetir({ hepsi = false } = {}) {
   const kiraliklar = (await ilanlariGetir()).filter((i) => i.tur !== 'satilik');
   if (hepsi) return kiraliklar;
   const istenmeyen = new Set(aktifKriterler.istenmeyenMahalleler ?? []);
-  return kiraliklar.filter((i) => !istenmeyen.has(mahalleKodu(i)));
+  return kiraliklar.filter((i) => !istenmeyen.has(mahalleKodu(i)) && !istenmeyenIlce(i, aktifKriterler));
 }
 // Satılıkların puanı ve kira tahmini her açılışta güncel kiralıklarla hesaplanır, saklanmaz.
 async function satiliklariGetir() {

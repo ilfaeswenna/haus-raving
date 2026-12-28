@@ -32,6 +32,7 @@ export const KRITERLER = {
 
   // Açılıp kapatılabilen eleme kuralları (uygulamadaki Ayarlar sayfası).
   // Hiç önerilmeyecek mahalleler ("ilçe|mahalle"). Kullanıcı, 2026-12-19: oturdukları yer, istemiyorlar.
+  istenmeyenIlceler: ['beylikdüzü', 'avcılar', 'esenyurt'], // yalnızca kiralıkta (K-046)
   istenmeyenMahalleler: ['küçükçekmece|mehmet akif', 'küçükçekmece|atatürk'],
   elemeler: { anadolu: true, donusum: true, bakimsiz: true, studyo: true },
 };
