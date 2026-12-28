@@ -9,6 +9,7 @@ import {
 import { MAHALLE_KONUMLARI, M9_KONUMLARI, VIZYON_PARK, siteBul, siteAdiCikar, siteAra } from './konumlar.js';
 import { ulasimHesapla, ulasimKisa, ulasimDetay } from './ulasim.js';
 import { aciklamaCoz } from './aciklama.js';
+import { gosterilsinMi, eskidiMi, gorulmeyenGun } from './guncellik.js';
 import { mahalleAnahtari, yenidenPuanla, kimdenBul, esyaliBul, istenmeyenIlce } from './puanla.js';
 import { SATILIK, ILLER, satilikPuanla, satilikMetinCoz, linkCoz } from './satilik.js';
 import { KREDI_TURLERI, ORAN_TARIHI, bankalar, yillikKrediler, krediHesapla, hangiKrediLinki, tutarOku, oranOku } from './kredi.js';
@@ -44,13 +45,13 @@ async function kiraliklariGetir({ hepsi = false } = {}) {
   const kiraliklar = (await ilanlariGetir()).filter((i) => i.tur !== 'satilik');
   if (hepsi) return kiraliklar;
   const istenmeyen = new Set(aktifKriterler.istenmeyenMahalleler ?? []);
-  return kiraliklar.filter((i) => !istenmeyen.has(mahalleKodu(i)) && !istenmeyenIlce(i, aktifKriterler));
+  return kiraliklar.filter((i) => gosterilsinMi(i) && !istenmeyen.has(mahalleKodu(i)) && !istenmeyenIlce(i, aktifKriterler));
 }
 // Satılıkların puanı ve kira tahmini her açılışta güncel kiralıklarla hesaplanır, saklanmaz.
 async function satiliklariGetir() {
   const hepsi = await ilanlariGetir();
   const kiraliklar = hepsi.filter((i) => i.tur !== 'satilik');
-  return hepsi.filter((i) => i.tur === 'satilik').map((i) => ({ ...i, ...satilikPuanla(i, kiraliklar) }));
+  return hepsi.filter((i) => i.tur === 'satilik' && gosterilsinMi(i)).map((i) => ({ ...i, ...satilikPuanla(i, kiraliklar) }));
 }
 
 // ---------- yardımcılar ----------
@@ -114,6 +115,7 @@ function etiketler(ilan) {
   const toplam = toplamAylik(ilan);
   if (ilan.uygun_mu && toplam != null && toplam > aktifKriterler.butce.normal) sol.push('<span class="etiket uyari">bütçenin üstünde</span>');
   if (ilan.uygun_mu && ilan.eksik_bilgiler?.length) sol.push(`<span class="etiket uyari">${ilan.eksik_bilgiler.length} bilgi sorulmalı</span>`);
+  if (eskidiMi(ilan)) sol.push('<span class="etiket uyari">yayında mı? kontrol edin</span>');
   const gun = ilan.ilan_tarihi ?? ilan.bulundugu_tarih;
   const sag = [KIMDEN_ADI[kimdenBul(ilan)] ?? 'kimden ?', gun ? kisaTarih(gun) : null].filter(Boolean).map(esc).join(' · ');
   return `<div class="kart-alt"><div class="etiketler">${sol.join('')}</div><span class="kaynak">${sag}</span></div>`;
@@ -471,6 +473,7 @@ async function detayEkrani(id) {
         ${bilgi('Kaynak', KAYNAK_ADI[ilan.kaynak] ?? ilan.kaynak)}
         ${bilgi('İlan tarihi', ilan.ilan_tarihi ? tarih(ilan.ilan_tarihi) : null)}
         ${bilgi('Bulunduğu gün', tarih(ilan.bulundugu_tarih))}
+        ${bilgi('Yayında son görülme', gorulmeyenGun(ilan) == null ? null : gorulmeyenGun(ilan) <= 0 ? 'bugün' : `${gorulmeyenGun(ilan)} gün önce`)}
       </dl>
     </section>
 
@@ -668,7 +671,7 @@ async function anaEkran() {
         <span><strong>yeni ilan</strong> son bakışınızdan beri</span>
         <span class="ok">›</span>
       </a>` : `
-      <div class="yeni-kart sakin"><span>Son bakışınızdan beri yeni ilan yok. Program 3 saatte bir kontrol ediyor.</span></div>`}
+      <div class="yeni-kart sakin"><span>Son bakışınızdan beri yeni ilan yok. Program saatte bir kontrol ediyor.</span></div>`}
 
     <h2 class="bolum-basligi">Listemiz</h2>
     <div class="kutular dortlu">
@@ -770,7 +773,7 @@ async function bildirimlerEkrani() {
     ${gelenSirali.map(gunBolumu).join('') || '<p class="bos">Henüz bildirimden ilan gelmedi.</p>'}
     <details class="gecmis">
       <summary>Kontrol geçmişi</summary>
-      <p class="sayfa-aciklama">Program emlak bildirimlerini 3 saatte bir kontrol eder ve yeni ilanları buraya ekler. Özet e-postası kapalı.</p>
+      <p class="sayfa-aciklama">Program emlak bildirimlerini saatte bir kontrol eder ve yeni ilanları buraya ekler. Özet e-postası kapalı.</p>
       ${sirali.map(([gun, g]) => `
         <section class="gun">
           <h3 class="bolum-basligi">${esc(gunAdi(gun))}</h3>
