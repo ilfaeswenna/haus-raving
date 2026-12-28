@@ -7,6 +7,7 @@ import { aciklamaCoz } from './aciklama.js';
 export const SATILIK = {
   enFazlaFiyat: 4_000_000,
   ilFiyatSiniri: { kars: 1_100_000 },  // "1 milyona kadar falan"
+  supheliM2Fiyati: 20_000,
   iyiGetiri: 8, zayifGetiri: 3,        // yıllık brüt kira getirisi, %
 };
 
@@ -91,6 +92,20 @@ export function krediyeUygunMu(ilan) {
   return KREDI_VAR.test(t) ? true : null;
 }
 
+// İstenen bölgeler (K-045): İzmir'de Karataş–Karantina arası sahil; Kars'ta üniversite yanı apartlar.
+const IZMIR_METNI = /karataş|karantina|nihat\s*bey|r[ıi]fat\s*paşa|tarihi\s*asansör/;
+const IZMIR_MAHALLELERI = /^(karataş|karantina|kılıç\s*reis|turgut\s*reis|barbaros|mithat\s*paşa|küçükyalı)/;
+const KARS_METNI = /apart|üniversite|kafkas|kampüs|kaü/;
+const KARS_MAHALLELERI = /^şehitler/; // Kafkas Üniversitesi merkez kampüsünün mahallesi
+export function istenenBolgeMi(ilan) {
+  const il = ilAnahtari(ilan.il ?? '');
+  const [metin, mahalleler] = il === 'izmir' ? [IZMIR_METNI, IZMIR_MAHALLELERI] : il === 'kars' ? [KARS_METNI, KARS_MAHALLELERI] : [];
+  if (!metin) return true;
+  const mah = kucuk(ilan.mahalle);
+  if (mahalleler.test(mah) || metin.test(kucuk(`${ilan.baslik ?? ''} ${ilan.aciklama ?? ''}`))) return true;
+  return mah || (il === 'izmir' && ilan.ilce && kucuk(ilan.ilce) !== 'konak') ? false : null; // null: konum yazmıyor
+}
+
 // Dönüş: uygun_mu, puan, gerekceler, eksik_bilgiler + kira_tahmini, getiri (yıllık %), amorti (yıl), kredi
 export function satilikPuanla(ilan, kiraliklar = [], K = SATILIK, yil = new Date().getFullYear()) {
   const t = kucuk(`${ilan.baslik ?? ''} ${ilan.aciklama ?? ''}`);
@@ -106,6 +121,9 @@ export function satilikPuanla(ilan, kiraliklar = [], K = SATILIK, yil = new Date
   else if (fiyat > sinir) eleme.push(`Fiyat ${tl(fiyat)}, üst sınır ${tl(sinir)}`);
   if (kredi === false) eleme.push('Krediye uygun değil');
   else if (kredi == null) eksik.push('krediye uygun mu');
+  const bolge = istenenBolgeMi(ilan);
+  if (bolge === false) eleme.push(il === 'izmir' ? 'İstediğiniz bölgede değil (Karataş–Karantina arası)' : 'Üniversite yanında ya da apart değil');
+  else if (bolge == null) eksik.push('mahalle');
   const tapu = t.match(TAPU_SORUNU);
   if (tapu) eleme.push(`Tapu: ilanda "${tapu[0]}" yazıyor`);
   const deprem = t.match(DEPREM_SORUNU);
@@ -131,20 +149,23 @@ export function satilikPuanla(ilan, kiraliklar = [], K = SATILIK, yil = new Date
   const p = [];
   const ekle = (w, v) => p.push([w, v]);
   const g = [];
-  ekle(5, getiri == null ? 0.4 : sinirla((getiri - K.zayifGetiri) / (K.iyiGetiri - K.zayifGetiri)));
-  if (getiri != null) g.push(`Kira getirisi yılda ~%${String(getiri).replace('.', ',')}; kendini ~${amorti} yılda öder`);
+  // Büyük şehirde m² fiyatı çok düşükse yazan tutar çoğu zaman peşinattır; yüksek getiri sayılmaz.
+  const supheli = il !== 'kars' && ((fiyat && m2 && fiyat / m2 < K.supheliM2Fiyati) || /peşinat/.test(t));
+  if (supheli) { g.push('Fiyat çok düşük: peşinat olabilir, satış fiyatı sorulmalı'); eksik.push('gerçek satış fiyatı'); }
+  ekle(5, supheli ? 0 : getiri == null ? 0.4 : sinirla((getiri - K.zayifGetiri) / (K.iyiGetiri - K.zayifGetiri)));
+  if (getiri != null && !supheli) g.push(`Kira getirisi yılda ~%${String(getiri).replace('.', ',')}; kendini ~${amorti} yılda öder`);
   ekle(3, kredi ? 1 : 0.4);
   if (kredi) g.push('Krediye uygun (ilana göre)');
   ekle(2, yas ? (yas.ust === Infinity ? 0 : sinirla(1 - yas.ust / 35)) : 0.4);
   if (yas && yas.alt > yil - 2000) g.push(`Bina ${ilan.bina_yasi} yaşında (2000 öncesi): deprem raporu istenmeli`);
   ekle(1, fiyat == null ? 0.4 : sinirla(1 - fiyat / sinir + 0.3));
 
-  const karatas = il === 'izmir' && /karataş|nihat\s*bey/.test(`${t} ${kucuk(ilan.mahalle)}`);
-  const universite = il === 'kars' && /üniversite|kafkas|kampüs|kaü/.test(t);
+  const karatas = il === 'izmir' && bolge;
+  const universite = il === 'kars' && (/üniversite|kafkas|kampüs|kaü/.test(t) || KARS_MAHALLELERI.test(kucuk(ilan.mahalle)));
   const ulasim = /metro|marmaray|tramvay/.test(t);
-  if (karatas) { ekle(3, 1); g.push('İzmir Karataş / Şehit Nihat Bey Caddesi çevresi: istediğiniz yer'); }
+  if (karatas) { ekle(3, 1); g.push('İzmir Karataş–Karantina çevresi: istediğiniz yer'); }
   else if (il === 'izmir') ekle(2, 0.3);
-  if (universite) { ekle(3, 1); g.push('Kafkas Üniversitesi çevresi: istediğiniz yer'); }
+  if (universite) { ekle(3, 1); g.push('Kafkas Üniversitesi çevresi (Şehitler Mah.): istediğiniz yer'); }
   else if (il === 'kars') { ekle(2, 0.3); eksik.push('üniversiteye uzaklık'); }
   if (ulasim) { ekle(1, 1); g.push('Metro/raylı ulaşıma yakın (ilana göre)'); }
   if (/kiracılı|kirada|kira\s*getirili/.test(t)) g.push('İçinde kiracı var: oturmak için tahliye süreci sorulmalı');
